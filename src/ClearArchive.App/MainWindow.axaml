@@ -1,0 +1,267 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:ClearArchive.App"
+        x:Class="ClearArchive.App.MainWindow"
+        Title="ClearArchive"
+        Icon="/Assets/ClearArchive.ico"
+        Width="900" Height="600" MinWidth="480" MinHeight="380"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+  <Window.Styles>
+    <Style Selector="Border.bar">
+      <Setter Property="Background" Value="{DynamicResource BarBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Button.crumb, Button.header">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.crumb">
+      <Setter Property="Padding" Value="6,4" />
+    </Style>
+    <Style Selector="Button.header">
+      <Setter Property="Padding" Value="0,6" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.header.number">
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Button:disabled PathIcon">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="TextBox#SearchBox">
+      <Setter Property="Width" Value="220" />
+    </Style>
+    <Style Selector="Grid.compact TextBox#SearchBox">
+      <Setter Property="Width" Value="150" />
+    </Style>
+    <Style Selector="PathIcon.sort">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+    </Style>
+    <Style Selector=":is(Control).c-size, :is(Control).c-packed">
+      <Setter Property="Width" Value="84" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+    </Style>
+    <Style Selector=":is(Control).c-modified">
+      <Setter Property="Width" Value="124" />
+      <Setter Property="Margin" Value="16,0,0,0" />
+    </Style>
+    <Style Selector="Grid.compact :is(Control).c-packed, Grid.compact :is(Control).c-modified">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="TextBlock.cell">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.number">
+      <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+    <Style Selector="PathIcon.entry">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Data" Value="{StaticResource FileIcon}" />
+      <Setter Property="Foreground" Value="{DynamicResource FileBrush}" />
+    </Style>
+    <Style Selector="PathIcon.entry.folder">
+      <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+      <Setter Property="Foreground" Value="{DynamicResource FolderBrush}" />
+    </Style>
+    <Style Selector="ListBox#EntryList ListBoxItem" x:DataType="app:EntryRow">
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="TextBlock#StatusText.error">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBlock#StatusText.success">
+      <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid Name="Root" RowDefinitions="Auto,*,Auto,Auto,Auto">
+    <Border Classes="bar" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <Button Name="OpenButton" Content="_Open…" Margin="0,0,6,0"
+                AutomationProperties.AutomationId="OpenButton"
+                AutomationProperties.Name="Open archive"
+                ToolTip.Tip="Open an archive (Ctrl+O)" />
+        <Button Name="UpButton" Grid.Column="1" Padding="9" IsEnabled="False"
+                AutomationProperties.AutomationId="UpButton"
+                AutomationProperties.Name="Up one folder"
+                ToolTip.Tip="Up one folder (Backspace)">
+          <PathIcon Data="{StaticResource UpIcon}" Width="14" Height="14" />
+        </Button>
+        <ScrollViewer Name="BreadcrumbScroller" Grid.Column="2" Margin="4,0,8,0"
+                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <ItemsControl Name="Breadcrumbs" VerticalAlignment="Center" AutomationProperties.Name="Location">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="app:Crumb">
+                <StackPanel Orientation="Horizontal">
+                  <PathIcon Data="{StaticResource ChevronIcon}" Width="9" Height="9" Margin="2,0"
+                            Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding !IsFirst}" />
+                  <Button Classes="crumb" AutomationProperties.Name="{Binding Label}">
+                    <TextBlock Text="{Binding Label}" />
+                  </Button>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBox Name="SearchBox" Grid.Column="3" Classes="clearButton"
+                 Watermark="Search" IsEnabled="False" VerticalContentAlignment="Center"
+                 AutomationProperties.AutomationId="SearchBox"
+                 AutomationProperties.Name="Search archive"
+                 ToolTip.Tip="Search this folder and its subfolders (Ctrl+F)" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+      <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="24,*,Auto,Auto,Auto" Margin="8,0">
+          <Button Name="SortNameButton" Grid.Column="1" Classes="header"
+                  AutomationProperties.AutomationId="SortNameButton"
+                  AutomationProperties.Name="Sort by name">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Name" />
+              <PathIcon Name="SortNameIcon" Classes="sort" />
+            </StackPanel>
+          </Button>
+          <Button Name="SortSizeButton" Grid.Column="2" Classes="header number c-size"
+                  AutomationProperties.AutomationId="SortSizeButton"
+                  AutomationProperties.Name="Sort by size">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Name="SortSizeIcon" Classes="sort" />
+              <TextBlock Text="Size" />
+            </StackPanel>
+          </Button>
+          <Button Name="SortPackedButton" Grid.Column="3" Classes="header number c-packed"
+                  AutomationProperties.AutomationId="SortPackedButton"
+                  AutomationProperties.Name="Sort by packed size">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Name="SortPackedIcon" Classes="sort" />
+              <TextBlock Text="Packed" />
+            </StackPanel>
+          </Button>
+          <Button Name="SortModifiedButton" Grid.Column="4" Classes="header c-modified"
+                  AutomationProperties.AutomationId="SortModifiedButton"
+                  AutomationProperties.Name="Sort by modified date">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Modified" />
+              <PathIcon Name="SortModifiedIcon" Classes="sort" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+
+      <ListBox Name="EntryList" Grid.Row="1" SelectionMode="Multiple" Background="Transparent"
+               AutomationProperties.AutomationId="EntryList"
+               AutomationProperties.Name="Archive contents">
+        <ListBox.ContextMenu>
+          <ContextMenu Name="EntryMenu">
+            <MenuItem Name="OpenFolderMenuItem" Header="Open" />
+            <MenuItem Name="ExtractSelectedMenuItem" Header="Extract selected" />
+            <Separator />
+            <MenuItem Name="SelectAllMenuItem" Header="Select all" InputGesture="Ctrl+A" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="app:EntryRow">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+              <PathIcon Classes="entry" Classes.folder="{Binding IsDirectory}" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Classes="cell number c-size" Text="{Binding SizeText}" />
+              <TextBlock Grid.Column="3" Classes="cell number c-packed" Text="{Binding PackedText}" />
+              <TextBlock Grid.Column="4" Classes="cell c-modified" Text="{Binding ModifiedText}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <Rectangle Name="DropOverlay" Grid.Row="1" Margin="12" IsVisible="False" IsHitTestVisible="False"
+                 Stroke="{DynamicResource SystemAccentColor}" StrokeThickness="2" StrokeDashArray="4,3"
+                 RadiusX="6" RadiusY="6" />
+      <TextBlock Name="ListHint" Grid.Row="1" Margin="24" IsHitTestVisible="False"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                 TextAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+    </Grid>
+
+    <Border Name="PasswordPanel" Grid.Row="2" Classes="bar" BorderThickness="0,1,0,0" IsVisible="False"
+            AutomationProperties.AutomationId="PasswordPanel"
+            AutomationProperties.Name="Password">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Label Content="_Password" Target="{Binding #PasswordBox}" VerticalAlignment="Center"
+               Padding="0" Margin="0,0,8,0" />
+        <TextBox Name="PasswordBox" Grid.Column="1" PasswordChar="•" Classes="revealPasswordButton"
+                 AutomationProperties.AutomationId="PasswordBox"
+                 AutomationProperties.Name="Archive password" />
+        <Button Name="PasswordSubmitButton" Grid.Column="2" Content="OK" Classes="accent"
+                MinWidth="72" HorizontalContentAlignment="Center" Margin="8,0,0,0"
+                AutomationProperties.AutomationId="PasswordSubmitButton"
+                AutomationProperties.Name="Submit password" />
+        <Button Name="PasswordCancelButton" Grid.Column="3" Content="Cancel"
+                MinWidth="72" HorizontalContentAlignment="Center" Margin="6,0,0,0"
+                AutomationProperties.AutomationId="PasswordCancelButton"
+                AutomationProperties.Name="Cancel password entry" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="3" Classes="bar" BorderThickness="0,1,0,0">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+        <Label Content="E_xtract to" Target="{Binding #DestinationBox}" VerticalAlignment="Center"
+               Padding="0" Margin="0,0,8,0" />
+        <TextBox Name="DestinationBox" Grid.Column="1" IsEnabled="False"
+                 AutomationProperties.AutomationId="DestinationBox"
+                 AutomationProperties.Name="Destination folder" />
+        <Button Name="BrowseButton" Grid.Column="2" Content="_Browse…" Margin="6,0,0,0" IsEnabled="False"
+                AutomationProperties.AutomationId="BrowseButton"
+                AutomationProperties.Name="Browse for destination folder" />
+        <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <CheckBox Name="OverwriteCheckBox" Content="Over_write existing files" IsChecked="False" IsEnabled="False"
+                    AutomationProperties.AutomationId="OverwriteCheckBox"
+                    AutomationProperties.Name="Overwrite existing files" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Name="ExtractSelectedButton" Content="Extract _selected" IsEnabled="False"
+                    AutomationProperties.AutomationId="ExtractSelectedButton"
+                    AutomationProperties.Name="Extract selected" />
+            <Button Name="ExtractAllButton" Content="Extract _all" Classes="accent" IsEnabled="False"
+                    AutomationProperties.AutomationId="ExtractAllButton"
+                    AutomationProperties.Name="Extract all" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="10,6" MinHeight="32">
+      <TextBlock Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
+                 TextTrimming="CharacterEllipsis"
+                 AutomationProperties.AutomationId="StatusText"
+                 AutomationProperties.Name="Status"
+                 AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Name="SelectionText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0"
+                 Foreground="{DynamicResource SecondaryTextBrush}" />
+      <ProgressBar Name="OperationProgress" Grid.Column="2" Width="140" Margin="12,0,0,0"
+                   VerticalAlignment="Center" IsVisible="False"
+                   AutomationProperties.AutomationId="OperationProgress"
+                   AutomationProperties.Name="Progress" />
+      <Button Name="CancelButton" Grid.Column="3" Content="Cancel" Margin="8,0,0,0" IsVisible="False"
+              AutomationProperties.AutomationId="CancelButton"
+              AutomationProperties.Name="Cancel" />
+      <Button Name="OpenFolderButton" Grid.Column="4" Content="Open _folder" Margin="8,0,0,0" IsVisible="False"
+              AutomationProperties.AutomationId="OpenFolderButton"
+              AutomationProperties.Name="Open destination folder" />
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/libarchive/libarchive",
+  "commit": "cce8852a3645662e5a56400c5b474c339866643d",
+  "files": {
+    "rar4-links.rar": "libarchive/test/test_read_format_rar.rar.uu",
+    "rar4-encrypted.rar": "libarchive/test/test_read_format_rar_encryption_data.rar.uu",
+    "rar4-encrypted-headers.rar": "libarchive/test/test_read_format_rar_encryption_header.rar.uu",
+    "rar5-stored.rar": "libarchive/test/test_read_format_rar5_stored.rar.uu",
+    "rar5-compressed.rar": "libarchive/test/test_read_format_rar5_compressed.rar.uu",
+    "rar5-solid.rar": "libarchive/test/test_read_format_rar5_multiple_files_solid.rar.uu",
+    "rar5-symlink.rar": "libarchive/test/test_read_format_rar5_symlink.rar.uu",
+    "rar5-hardlink.rar": "libarchive/test/test_read_format_rar5_hardlink.rar.uu"
+  }
+}

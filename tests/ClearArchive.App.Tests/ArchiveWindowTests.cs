@@ -1,0 +1,499 @@
+using System.IO.Compression;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using ClearArchive.Core;
+using Xunit;
+using static ClearArchive.App.Tests.UiDriver;
+
+namespace ClearArchive.App.Tests;
+
+public sealed class ArchiveWindowTests
+{
+    [AvaloniaFact]
+    public async Task EmptyWindowMakesOpeningAvailableAndExtractionUnavailable()
+    {
+        await InWindow(new TestArchiveService(), window =>
+        {
+            Assert.True(Control<Button>(window, "OpenButton").IsEffectivelyEnabled);
+            Assert.False(Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled);
+            Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            Assert.Empty(Control<ListBox>(window, "EntryList").Items);
+            Assert.False(Control<CheckBox>(window, "OverwriteCheckBox").IsChecked);
+            Capture(window, "empty");
+            return Task.CompletedTask;
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task KeyboardNavigationEntersImplicitFoldersAndReturnsToRoot()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new TestArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.Equal(3, Control<ListBox>(window, "EntryList").Items.Count);
+            Click(window, Row(window, "documents"));
+            Press(window, PhysicalKey.Enter);
+            await Until(() => Control<Button>(window, "UpButton").IsEffectivelyEnabled, "Entering a folder did not enable Up.");
+            Assert.NotNull(Row(window, "notes.txt"));
+            Assert.NotNull(Row(window, "nested"));
+            Capture(window, "folder-navigation");
+
+            Press(window, PhysicalKey.Backspace);
+            await Until(() => !Control<Button>(window, "UpButton").IsEffectivelyEnabled, "Backspace did not return to the root.");
+            Assert.NotNull(Row(window, "readme.txt"));
+            Assert.Equal("documents", Assert.IsType<EntryRow>(Control<ListBox>(window, "EntryList").SelectedItem).Name);
+            Press(window, PhysicalKey.Enter);
+            await Until(() => Control<Button>(window, "UpButton").IsEffectivelyEnabled, "The returned folder lost keyboard focus.");
+            Press(window, PhysicalKey.ArrowUp, RawInputModifiers.Alt);
+            await Until(() => !Control<Button>(window, "UpButton").IsEffectivelyEnabled, "Alt+Up did not return to the root.");
+            Assert.Equal("documents", Assert.IsType<EntryRow>(Control<ListBox>(window, "EntryList").SelectedItem).Name);
+            Press(window, PhysicalKey.Enter);
+            await Until(() => Control<Button>(window, "UpButton").IsEffectivelyEnabled, "Alt+Up did not preserve keyboard focus.");
+            Click(window, "UpButton");
+            Assert.NotNull(Row(window, "readme.txt"));
+            Assert.Equal("documents", Assert.IsType<EntryRow>(Control<ListBox>(window, "EntryList").SelectedItem).Name);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task SearchFindsNestedEntriesAndClearsStaleSelection()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new TestArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            Press(window, PhysicalKey.A, RawInputModifiers.Control);
+            Assert.Equal(3, Control<ListBox>(window, "EntryList").SelectedItems!.Count);
+
+            Type(window, "SearchBox", "report");
+            await Until(() => Control<ListBox>(window, "EntryList").Items.Count == 1, "Search did not find the nested report.");
+            Assert.True(HasText(Control<ListBox>(window, "EntryList"), "documents/nested/report.csv"));
+            Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            Capture(window, "search");
+
+            Type(window, "SearchBox", "no matching entry");
+            Assert.Empty(Control<ListBox>(window, "EntryList").Items);
+            Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            Capture(window, "search-empty");
+
+            Type(window, "SearchBox", "");
+            Assert.Equal(3, Control<ListBox>(window, "EntryList").Items.Count);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task SelectedExtractionUsesOnlyTheVisibleSelectedEntryAndDefaultsToSkip()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService();
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractSelectedButton");
+            await Until(() => service.ExtractionCalls.Count == 1, "Extract selected did not invoke the service.");
+            var request = Assert.Single(service.ExtractionCalls);
+            Assert.Equal(["readme.txt"], request.SelectedKeys);
+            Assert.Equal(OverwritePolicy.Skip, request.Overwrite);
+            Assert.Equal(fixture.Destination, request.Destination);
+            Assert.Null(request.Password);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task SortingChangesTheVisibleOrderAndPreservesSelection()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new TestArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            var list = Control<ListBox>(window, "EntryList");
+            Click(window, "SortSizeButton");
+            Assert.Equal(["readme.txt", "large.bin"], list.Items.OfType<EntryRow>().Where(row => !row.IsDirectory).Select(row => row.Name));
+            Assert.Equal("readme.txt", Assert.IsType<EntryRow>(list.SelectedItem).Name);
+            Click(window, "SortSizeButton");
+            Assert.Equal(["large.bin", "readme.txt"], list.Items.OfType<EntryRow>().Where(row => !row.IsDirectory).Select(row => row.Name));
+            Assert.True(Assert.IsType<EntryRow>(list.Items[0]).IsDirectory);
+            Click(window, "SortNameButton");
+            Assert.Equal(["large.bin", "readme.txt"], list.Items.OfType<EntryRow>().Where(row => !row.IsDirectory).Select(row => row.Name));
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("relative-folder")]
+    public async Task InvalidDestinationShowsHowToFixItWithoutStartingExtraction(string destination)
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService();
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "DestinationBox", destination);
+            Click(window, "ExtractAllButton");
+            Assert.Empty(service.ExtractionCalls);
+            Assert.Contains("error", Control<TextBlock>(window, "StatusText").Classes);
+            Assert.Contains("destination", Control<TextBlock>(window, "StatusText").Text!, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task OpenFailureShowsAnErrorAndAllowsAnotherArchiveToOpen()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService
+        {
+            Open = (_, _, _) => Task.FromException<ArchiveContents>(new InvalidDataException("This is not a supported archive."))
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.Contains("error", Control<TextBlock>(window, "StatusText").Classes);
+            Assert.Contains("not a supported archive", Control<TextBlock>(window, "StatusText").Text);
+            Assert.Contains("not a supported archive", new TextBlockAutomationPeer(Control<TextBlock>(window, "StatusText")).GetName());
+            Assert.False(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Capture(window, "open-error");
+
+            service.Open = (path, _, _) => Task.FromResult(new ArchiveContents(path, TestArchiveService.Entries, "Zip"));
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.Equal(3, Control<ListBox>(window, "EntryList").Items.Count);
+            Assert.True(Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled);
+            Assert.DoesNotContain("error", Control<TextBlock>(window, "StatusText").Classes);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task PasswordFailureCanBeRetriedInTheSameWindow()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService
+        {
+            Open = (path, password, _) => password == "correct test password"
+                ? Task.FromResult(new ArchiveContents(path, TestArchiveService.Entries, "Zip"))
+                : Task.FromException<ArchiveContents>(new ArchivePasswordException("The archive password is missing or incorrect."))
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.True(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Type(window, "PasswordBox", "wrong test password");
+            Click(window, "PasswordSubmitButton");
+            await Until(() => service.OpenCalls.Count == 2, "The password was not submitted.");
+            Assert.True(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Assert.Contains("error", Control<TextBlock>(window, "StatusText").Classes);
+            Capture(window, "password-error");
+
+            Type(window, "PasswordBox", "correct test password");
+            Click(window, "PasswordSubmitButton");
+            await Until(() => Control<ListBox>(window, "EntryList").Items.Count == 3, "A correct password did not open the archive.");
+            Assert.False(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Assert.Equal("correct test password", service.OpenCalls[^1].Password);
+            Assert.True(string.IsNullOrEmpty(Control<TextBox>(window, "PasswordBox").Text));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task CancellingAPasswordPromptReturnsToAnUsableWindow()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService
+        {
+            Open = (_, _, _) => Task.FromException<ArchiveContents>(new ArchivePasswordException("A password is required."))
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "PasswordBox", "temporary test value");
+            Click(window, "PasswordCancelButton");
+            Assert.False(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Assert.True(Control<Button>(window, "OpenButton").IsEffectivelyEnabled);
+            Assert.Single(service.OpenCalls);
+            Assert.True(string.IsNullOrEmpty(Control<TextBox>(window, "PasswordBox").Text));
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1000L)]
+    [InlineData(0L)]
+    public async Task ExtractionReportsProgressAndCancelReachesTheService(long totalBytes)
+    {
+        using var fixture = new ArchiveFixture();
+        var cancelled = false;
+        var service = new TestArchiveService
+        {
+            Extract = async (request, progress, token) =>
+            {
+                progress?.Report(new ExtractionProgress("large.bin", 250, totalBytes, 1, 2));
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                    return new ExtractionResult(0, 0, request.Destination);
+                }
+                finally { cancelled = token.IsCancellationRequested; }
+            }
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            var progress = Control<ProgressBar>(window, "OperationProgress");
+            await Until(
+                () => totalBytes == 0 ? progress.Maximum == 2 && progress.Value == 1 : progress.Value > 0 && !progress.IsIndeterminate,
+                "Extraction progress was not displayed.");
+            Assert.False(progress.IsIndeterminate);
+            Assert.InRange(progress.Value / progress.Maximum, totalBytes == 0 ? 0.49 : 0.24, totalBytes == 0 ? 0.51 : 0.26);
+            Assert.False(Control<Button>(window, "OpenButton").IsEffectivelyEnabled);
+            Capture(window, totalBytes == 0 ? "extracting-file-progress" : "extracting");
+
+            Click(window, "CancelButton");
+            await Until(() => cancelled && Control<Button>(window, "OpenButton").IsEffectivelyEnabled, "Cancel did not stop extraction.");
+            Assert.Contains("cancel", Control<TextBlock>(window, "StatusText").Text!, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("success", Control<TextBlock>(window, "StatusText").Classes);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task AnExtractionPasswordRetryPreservesTheRequestedFilesAndDestination()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService
+        {
+            Extract = (request, _, _) => request.Password == "correct extraction password"
+                ? Task.FromResult(new ExtractionResult(1, 0, request.Destination))
+                : Task.FromException<ExtractionResult>(new ArchivePasswordException("The archive password is incorrect."))
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractSelectedButton");
+            await Until(() => Control<Control>(window, "PasswordPanel").IsEffectivelyVisible, "Encrypted extraction did not request a password.");
+            Type(window, "PasswordBox", "wrong extraction password");
+            Click(window, "PasswordSubmitButton");
+            await Until(() => service.ExtractionCalls.Count == 2, "The extraction password was not retried.");
+            Assert.True(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Assert.Contains("error", Control<TextBlock>(window, "StatusText").Classes);
+
+            Type(window, "PasswordBox", "correct extraction password");
+            Click(window, "PasswordSubmitButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Correct extraction password did not complete extraction.");
+            Assert.Equal(["readme.txt"], service.ExtractionCalls[^1].SelectedKeys);
+            Assert.Equal(fixture.Destination, service.ExtractionCalls[^1].Destination);
+            Assert.False(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Assert.True(string.IsNullOrEmpty(Control<TextBox>(window, "PasswordBox").Text));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task AnExtractionErrorIsActionableAndDoesNotLeaveTheWindowBusy()
+    {
+        using var fixture = new ArchiveFixture();
+        var service = new TestArchiveService
+        {
+            Extract = (_, _, _) => Task.FromException<ExtractionResult>(new IOException("The destination is not writable."))
+        };
+        await InWindow(service, async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("error"), "Extraction failure did not show an error.");
+            Assert.Contains("destination is not writable", Control<TextBlock>(window, "StatusText").Text);
+            Assert.True(Control<Button>(window, "OpenButton").IsEffectivelyEnabled);
+            Assert.True(Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled);
+            Assert.False(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            Capture(window, "extraction-error");
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task RealZipExtractionSkipsExistingFilesUntilOverwriteIsChosen()
+    {
+        using var fixture = new ArchiveFixture();
+        Directory.CreateDirectory(fixture.Destination);
+        var existing = Path.Combine(fixture.Destination, "readme.txt");
+        await File.WriteAllTextAsync(existing, "Keep my existing file.");
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "ZIP extraction did not complete.");
+            Assert.Equal("Keep my existing file.", await File.ReadAllTextAsync(existing));
+            foreach (var (key, content) in fixture.Files.Where(pair => pair.Key != "readme.txt"))
+                Assert.Equal(content, await File.ReadAllTextAsync(Path.Combine(fixture.Destination, key)));
+            Capture(window, "extracted-skip");
+
+            Click(window, "OverwriteCheckBox");
+            Assert.True(Control<CheckBox>(window, "OverwriteCheckBox").IsChecked);
+            Click(window, "ExtractAllButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Overwrite extraction did not complete.");
+            Assert.Equal(fixture.Files["readme.txt"], await File.ReadAllTextAsync(existing));
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RealZipLinksAreListedButSkippedWithAVisibleNotice(bool onlyLinks)
+    {
+        using var fixture = new ArchiveFixture();
+        var outside = Path.Combine(fixture.Root, "outside.txt");
+        await File.WriteAllTextAsync(outside, "Keep the file outside the destination.");
+        using (var archive = ZipFile.Open(fixture.ArchivePath, ZipArchiveMode.Update))
+        {
+            if (onlyLinks)
+                foreach (var entry in archive.Entries.ToArray())
+                    entry.Delete();
+            var link = archive.CreateEntry("external-link");
+            link.ExternalAttributes = unchecked((int)0xA1FF0000);
+            using var writer = new StreamWriter(link.Open());
+            writer.Write("../outside.txt");
+        }
+
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.NotNull(Row(window, "external-link"));
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Extraction with a link did not finish.");
+            Assert.Contains("1 link was not extracted", Control<TextBlock>(window, "StatusText").Text);
+            Assert.DoesNotContain("already existed", Control<TextBlock>(window, "StatusText").Text);
+            Assert.False(Path.Exists(Path.Combine(fixture.Destination, "external-link")));
+            var outputExists = Directory.Exists(fixture.Destination);
+            var count = outputExists ? Directory.EnumerateFiles(fixture.Destination, "*", SearchOption.AllDirectories).Count() : 0;
+            Assert.Equal(onlyLinks ? 0 : fixture.Files.Count, count);
+            if (!onlyLinks)
+                foreach (var (key, content) in fixture.Files)
+                    Assert.Equal(content, await File.ReadAllTextAsync(Path.Combine(fixture.Destination, key)));
+            Assert.Equal("Keep the file outside the destination.", await File.ReadAllTextAsync(outside));
+            Capture(window, onlyLinks ? "only-links" : "extracted-skipped-links");
+            Assert.Equal(outputExists, Control<Button>(window, "OpenFolderButton").IsEffectivelyVisible);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task RealZipSearchAndSelectionExtractOnlyTheUnicodeFile()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "SearchBox", "日本語");
+            Assert.Single(Control<ListBox>(window, "EntryList").Items);
+            Click(window, Row(window, "documents/nested/日本語.txt"));
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractSelectedButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Selected extraction did not complete.");
+            var output = Assert.Single(Directory.EnumerateFiles(fixture.Destination, "*", SearchOption.AllDirectories));
+            Assert.Equal(Path.Combine(fixture.Destination, "documents/nested/日本語.txt"), output);
+            Assert.Equal(fixture.Files["documents/nested/日本語.txt"], await File.ReadAllTextAsync(output));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task RealZipFolderSelectionExtractsDescendantsOnly()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "documents"));
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractSelectedButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Folder extraction did not complete.");
+            Assert.False(File.Exists(Path.Combine(fixture.Destination, "readme.txt")));
+            Assert.Equal(2, Directory.EnumerateFiles(fixture.Destination, "*", SearchOption.AllDirectories).Count());
+            Assert.Equal(fixture.Files["documents/notes.txt"], await File.ReadAllTextAsync(Path.Combine(fixture.Destination, "documents/notes.txt")));
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("zipcrypto.zip")]
+    [InlineData("encrypted-headers.7z")]
+    public async Task RealEncryptedArchivesCanBeOpenedAndExtractedFromThePasswordPrompt(string name)
+    {
+        using var fixture = new ArchiveFixture();
+        var archive = Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(archive);
+            if (Control<Control>(window, "PasswordPanel").IsEffectivelyVisible)
+            {
+                Type(window, "PasswordBox", "fixture-pass");
+                Click(window, "PasswordSubmitButton");
+                await Until(() => Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled, "The encrypted archive did not open with its password.");
+            }
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            await Until(
+                () => Control<Control>(window, "PasswordPanel").IsEffectivelyVisible ||
+                      Control<TextBlock>(window, "StatusText").Classes.Contains("success"),
+                "Encrypted extraction neither requested a password nor completed.");
+            if (Control<Control>(window, "PasswordPanel").IsEffectivelyVisible)
+            {
+                Type(window, "PasswordBox", "fixture-pass");
+                Click(window, "PasswordSubmitButton");
+            }
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Encrypted extraction did not complete with its password.");
+            Assert.Equal(3, Directory.EnumerateFiles(fixture.Destination, "*", SearchOption.AllDirectories).Count());
+            Assert.Equal("ClearArchive fixture\n", await File.ReadAllTextAsync(Path.Combine(fixture.Destination, "root.txt")));
+            Assert.Equal("Second file, Unicode\n", await File.ReadAllTextAsync(Path.Combine(fixture.Destination, "folder", "二.txt")));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task SmallWindowKeepsEssentialActionsVisibleAndNamed()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new ArchiveService(), async window =>
+        {
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Dispatcher.UIThread.RunJobs();
+            foreach (var name in new[] { "OpenButton", "SearchBox", "EntryList", "DestinationBox", "ExtractAllButton", "ExtractSelectedButton" })
+            {
+                var control = Control<Control>(window, name);
+                Assert.True(control.IsEffectivelyVisible, $"{name} is hidden at the minimum window size.");
+                Assert.Equal(name, AutomationProperties.GetAutomationId(control));
+                Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(control)), $"{name} has no accessible name.");
+                var origin = control.TranslatePoint(new Point(), window)!.Value;
+                Assert.InRange(origin.X, 0, window.ClientSize.Width);
+                Assert.InRange(origin.Y, 0, window.ClientSize.Height);
+                Assert.True(origin.X + control.Bounds.Width <= window.ClientSize.Width + 1, $"{name} is clipped horizontally.");
+                Assert.True(origin.Y + control.Bounds.Height <= window.ClientSize.Height + 1, $"{name} is clipped vertically.");
+            }
+            Type(window, "SearchBox", "notes");
+            Assert.Single(Control<ListBox>(window, "EntryList").Items);
+            Capture(window, "small-window");
+        });
+    }
+
+    private static async Task InWindow(IArchiveService service, Func<MainWindow, Task> run)
+    {
+        var window = new MainWindow(service);
+        try
+        {
+            window.Show();
+            await run(window);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+}
