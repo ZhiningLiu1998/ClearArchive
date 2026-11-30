@@ -7,7 +7,6 @@
         Icon="/Assets/ClearArchive.ico"
         Width="900" Height="600" MinWidth="480" MinHeight="380"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource SurfaceListBrush}"
         DragDrop.AllowDrop="True">
   <Window.Resources>
     <!-- List rows: 32 px pitch. The item itself is the inset highlight (8 px from the list edges,
@@ -105,6 +104,13 @@
     <Style Selector="Grid.compact Border.footer">
       <Setter Property="Padding" Value="12,12" />
     </Style>
+    <!-- Frosted glass: only the toolbar and the footer take the system backdrop; the list stays opaque. -->
+    <Style Selector=":is(Window).glass Border.chrome">
+      <Setter Property="Background" Value="{DynamicResource GlassBaseBrush}" />
+    </Style>
+    <Style Selector="Grid#ContentArea">
+      <Setter Property="Background" Value="{DynamicResource SurfaceListBrush}" />
+    </Style>
 
     <!-- Breadcrumb: path segments with chevrons; the current folder is emphasized. -->
     <Style Selector="Button.crumb">
@@ -141,7 +147,7 @@
       <Setter Property="Padding" Value="6,0,10,0" />
     </Style>
     <Style Selector="Grid.compact TextBox#SearchBox">
-      <Setter Property="Width" Value="160" />
+      <Setter Property="Width" Value="120" />
     </Style>
 
     <!-- Column header: quiet labels; the sorted column is primary text with a chevron. -->
@@ -376,7 +382,7 @@
 
   <Grid Name="Root" RowDefinitions="Auto,*,Auto,Auto">
     <Border Classes="chrome" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <Button Name="OpenButton" Classes="push"
                 AutomationProperties.AutomationId="OpenButton"
                 AutomationProperties.Name="Open archive"
@@ -423,10 +429,14 @@
                     Data="{StaticResource IconSearch}" Width="16" Height="16" DesignSize="16" Margin="10,0,0,0" />
           </TextBox.InnerLeftContent>
         </TextBox>
+        <ToggleButton Name="FrostedGlassButton" Grid.Column="4" Classes="icon" Margin="8,0,0,0"
+                      AutomationProperties.AutomationId="FrostedGlassButton">
+          <c:Icon Data="{StaticResource IconFrostedGlass}" />
+        </ToggleButton>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+    <Grid Name="ContentArea" Grid.Row="1" RowDefinitions="Auto,*">
       <Border Name="ListHeader" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1">
         <Grid Classes="columns" ColumnDefinitions="30,*,Auto,Auto,Auto">
           <Button Name="SortNameButton" Grid.Column="1" Classes="header"

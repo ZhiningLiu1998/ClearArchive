@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Clear.Appearance;
 using ClearArchive.App.Controls;
 using ClearArchive.Core;
 using IconControl = ClearArchive.App.Controls.Icon;
@@ -39,14 +40,18 @@ public partial class MainWindow : Window
     private SortColumn _sortColumn = SortColumn.Name;
     private bool _sortDescending;
 
-    public MainWindow() : this(new ArchiveService())
+    public MainWindow() : this(new ArchiveService(), BackdropSettingsFile.ForApp("ClearArchive"))
     {
     }
 
-    public MainWindow(IArchiveService service)
+    /// <param name="backdropSettings">Where the frosted-glass choice is kept; null keeps it in memory only.</param>
+    /// <param name="backdropPolicy">The system check for the backdrop; null reads the real system settings.</param>
+    public MainWindow(IArchiveService service, IBackdropSettings? backdropSettings = null, IBackdropPolicy? backdropPolicy = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         InitializeComponent();
+        Backdrop = WindowBackdrop.Attach(this, "SurfaceListBrush", backdropSettings, backdropPolicy);
+        Backdrop.BindSwitch(FrostedGlassButton);
         _sortHeaders = new()
         {
             [SortColumn.Name] = (SortNameButton, SortNameIcon),
@@ -96,6 +101,9 @@ public partial class MainWindow : Window
         UpdateSortIcons();
         UpdateCommands();
     }
+
+    /// <summary>The window's frosted-glass backdrop and the user's choice for it.</summary>
+    public WindowBackdrop Backdrop { get; }
 
     private bool IsBusy => _operation is not null;
 

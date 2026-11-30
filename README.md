@@ -19,7 +19,12 @@ look through its folders, and extract everything or only the files you select.
 - Extraction shows progress and can be canceled. Files finished before canceling are kept; the
   unfinished file is removed.
 - After extracting, **Open folder** shows the destination in File Explorer.
-- Light and dark themes follow Windows. No telemetry, no account.
+- Light and dark themes follow Windows. On Windows 11 the toolbar and footer use a frosted-glass
+  backdrop that shows the windows behind it; the file list stays solid. The **Frosted glass**
+  button at the right of the toolbar turns it off and the choice is remembered. It also stays off
+  with high contrast, with transparency effects turned off, with energy saver on and in remote
+  sessions.
+- No telemetry, no account.
 
 ## Supported formats
 
@@ -66,7 +71,7 @@ pwsh -File scripts/test.ps1
 pwsh -File scripts/publish-windows.ps1
 ```
 
-The package is written to `artifacts/packages/ClearArchive-0.1.2-win-x64.zip`. To run the app
+The package is written to `artifacts/packages/ClearArchive-0.1.3-win-x64.zip`. To run the app
 during development, use `dotnet run --project src/ClearArchive.App`.
 
 The **Windows build and test** workflow runs only when started manually, on a standard

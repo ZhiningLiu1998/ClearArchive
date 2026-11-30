@@ -4,7 +4,8 @@ param(
     [string] $EvidenceDirectory = (Join-Path $PSScriptRoot '../artifacts/windows-smoke'),
     [string] $ScriptCommit = '',
     [string] $ExpectedPackageCommit = '',
-    [string] $PackageRunId = ''
+    [string] $PackageRunId = '',
+    [switch] $CheckBackdrop
 )
 
 Set-StrictMode -Version Latest
@@ -512,6 +513,10 @@ function Save-AutomationTree {
     }
 }
 
+. (Join-Path $PSScriptRoot 'Windows-BackdropChecks.ps1')
+. (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
+$backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'ClearArchive' } else { $null }
+
 try {
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     Expand-Archive -LiteralPath $PackagePath -DestinationPath (Join-Path $work 'app')
@@ -576,6 +581,7 @@ try {
     $report.selectedDestination = $selectedDestination
     Save-Window '07-destination'
     Record-Check 'Browse selected the exact directory containing spaces and Unicode through the native folder picker'
+    if ($CheckBackdrop) { Invoke-ArchiveBackdropComparison 'light' }
     Invoke-Control 'ExtractAllButton'
     Assert-ExtractedFiles $output
     Save-Window '08-extracted'
@@ -627,11 +633,13 @@ try {
         Save-Window '13-live-theme-light'
         Set-ReviewTheme -Dark $true | Out-Null
         Save-Window '14-live-theme-dark'
+        if ($CheckBackdrop) { Invoke-ArchiveBackdropComparison 'dark' }
         Get-ReadyControl 'ExtractAllButton' | Out-Null
         if ((Get-EntryCount) -lt 5) { throw 'The archive list was lost during a live theme change.' }
         Record-Check 'The same running application retains its archive through light and dark theme changes; native frames captured for visual review'
         Close-Application
     }
+    if ($CheckBackdrop) { Invoke-ArchiveBackdropPersistence }
     $report.status = 'passed'
 }
 catch {
@@ -689,6 +697,12 @@ finally {
         $failed = $true
         $report.status = 'failed'
         $report.themeCleanupError = $_.Exception.Message
+    }
+    try { Restore-BackdropSettings $backdropSettingsSnapshot }
+    catch {
+        $failed = $true
+        $report.status = 'failed'
+        $report.backdropSettingsCleanupError = $_.Exception.Message
     }
     $report.finishedUtc = [DateTimeOffset]::UtcNow.ToString('o')
     $report.exitCode = if ($failed) { 1 } else { 0 }

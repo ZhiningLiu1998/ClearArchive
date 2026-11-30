@@ -1,0 +1,73 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Clear.Appearance;
+using ClearArchive.Core;
+using Xunit;
+using static ClearArchive.App.Tests.UiDriver;
+
+namespace ClearArchive.App.Tests;
+
+public sealed class BackdropIntegrationTests
+{
+    [AvaloniaFact]
+    public async Task AppearanceChangesKeepTheArchiveSelectionAndRunningExtraction()
+    {
+        using var fixture = new ArchiveFixture();
+        var completion = new TaskCompletionSource<ExtractionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken extractionCancellation = default;
+        var service = new TestArchiveService
+        {
+            Extract = (_, _, token) =>
+            {
+                extractionCancellation = token;
+                return completion.Task;
+            }
+        };
+        var policy = new MutablePolicy();
+        var window = new MainWindow(service, backdropPolicy: policy);
+        try
+        {
+            window.Show();
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            Type(window, "DestinationBox", fixture.Destination);
+            var entries = Control<ListBox>(window, "EntryList");
+            var selected = entries.SelectedItem;
+            Click(window, "ExtractSelectedButton");
+            await Until(() => service.ExtractionCalls.Count == 1, "Extraction did not start.");
+
+            window.Backdrop.Preferred = false;
+            window.Backdrop.Preferred = true;
+            policy.Availability = BackdropAvailability.EnergySaver;
+            window.Backdrop.Refresh();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Single(service.OpenCalls);
+            Assert.Single(service.ExtractionCalls);
+            Assert.Same(selected, entries.SelectedItem);
+            Assert.Equal(fixture.Destination, Control<TextBox>(window, "DestinationBox").Text);
+            Assert.False(extractionCancellation.IsCancellationRequested);
+            Assert.False(Control<ToggleButton>(window, "FrostedGlassButton").IsEnabled);
+            Assert.True(Control<Button>(window, "CancelButton").IsEffectivelyEnabled);
+
+            completion.SetResult(new ExtractionResult(1, 0, fixture.Destination));
+            await Until(() => !Control<Button>(window, "CancelButton").IsEffectivelyVisible,
+                "The original extraction did not complete after changing appearance.");
+            Assert.Single(service.ExtractionCalls);
+        }
+        finally
+        {
+            completion.TrySetCanceled();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private sealed class MutablePolicy : IBackdropPolicy
+    {
+        public BackdropAvailability Availability { get; set; } = BackdropAvailability.Available;
+        public BackdropAvailability Read(TopLevel topLevel) => Availability;
+    }
+}

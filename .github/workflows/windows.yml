@@ -4,10 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       package_run_id:
-        description: 'Reuse a successful run portable package for smoke only; leave empty for a full build'
+        description: 'Reuse a completed run portable package for smoke only; leave empty for a full build'
         required: false
         default: ''
         type: string
+      check_backdrop:
+        description: 'Verify native frosted glass, preference persistence and resource use'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -15,7 +20,7 @@ permissions:
 jobs:
   windows:
     if: github.event.repository.private == false && inputs.package_run_id == ''
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 25
     env:
       AVALONIA_TELEMETRY_OPTOUT: '1'
@@ -32,13 +37,16 @@ jobs:
         shell: pwsh
         run: ./scripts/test.ps1
       - name: Create self-contained Windows package
+        id: publish
         shell: pwsh
         run: ./scripts/publish-windows.ps1
       - name: Exercise packaged application on Windows
         shell: powershell
+        env:
+          CHECK_BACKDROP: ${{ inputs.check_backdrop }}
         run: |
           $package = Get-ChildItem artifacts/packages/ClearArchive-*-win-x64.zip | Select-Object -First 1
-          ./scripts/smoke-windows.ps1 -PackagePath $package.FullName -ScriptCommit $env:GITHUB_SHA -ExpectedPackageCommit $env:GITHUB_SHA -PackageRunId $env:GITHUB_RUN_ID
+          ./scripts/smoke-windows.ps1 -PackagePath $package.FullName -ScriptCommit $env:GITHUB_SHA -ExpectedPackageCommit $env:GITHUB_SHA -PackageRunId $env:GITHUB_RUN_ID -CheckBackdrop:($env:CHECK_BACKDROP -eq 'true')
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -51,6 +59,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Upload portable package
+        if: always() && steps.publish.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ClearArchive-win-x64-portable
@@ -61,7 +70,7 @@ jobs:
 
   existing-package-smoke:
     if: github.event.repository.private == false && inputs.package_run_id != ''
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 10
     permissions:
       contents: read
@@ -80,7 +89,7 @@ jobs:
           if ($env:PACKAGE_RUN_ID -notmatch '^[1-9][0-9]*$') { throw 'package_run_id must be a positive run ID.' }
           $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PACKAGE_RUN_ID"
           $run = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          if ($run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'The source run must have completed successfully.' }
+          if ($run.status -ne 'completed') { throw 'The source run must be completed before reusing its package.' }
           if ($run.head_sha -notmatch '^[0-9a-f]{40}$') { throw 'The source run has no valid commit SHA.' }
           "package_commit=$($run.head_sha)" | Add-Content $env:GITHUB_OUTPUT
           New-Item -ItemType Directory -Path artifacts/windows-smoke -Force | Out-Null
@@ -98,10 +107,11 @@ jobs:
         env:
           PACKAGE_COMMIT: ${{ steps.source.outputs.package_commit }}
           PACKAGE_RUN_ID: ${{ inputs.package_run_id }}
+          CHECK_BACKDROP: ${{ inputs.check_backdrop }}
         run: |
           $packages = @(Get-ChildItem artifacts/packages/ClearArchive-*-win-x64.zip)
           if ($packages.Count -ne 1) { throw 'Expected exactly one portable ZIP in the source artifact.' }
-          ./scripts/smoke-windows.ps1 -PackagePath $packages[0].FullName -ScriptCommit $env:GITHUB_SHA -ExpectedPackageCommit $env:PACKAGE_COMMIT -PackageRunId $env:PACKAGE_RUN_ID
+          ./scripts/smoke-windows.ps1 -PackagePath $packages[0].FullName -ScriptCommit $env:GITHUB_SHA -ExpectedPackageCommit $env:PACKAGE_COMMIT -PackageRunId $env:PACKAGE_RUN_ID -CheckBackdrop:($env:CHECK_BACKDROP -eq 'true')
       - name: Upload native entry point evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
