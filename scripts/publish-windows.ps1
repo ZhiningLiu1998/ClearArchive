@@ -42,6 +42,9 @@ try {
     foreach ($file in @('LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md')) {
         Copy-Item (Join-Path $root $file) $staging
     }
+    $designDirectory = Join-Path $staging 'docs'
+    New-Item -ItemType Directory -Path $designDirectory -Force | Out-Null
+    Copy-Item (Join-Path $root 'docs/DESIGN.md') $designDirectory
     Copy-Item (Join-Path $root 'licenses') -Destination $staging -Recurse
 
     $runtimeConfig = Get-Content (Join-Path $staging 'ClearArchive.runtimeconfig.json') -Raw | ConvertFrom-Json

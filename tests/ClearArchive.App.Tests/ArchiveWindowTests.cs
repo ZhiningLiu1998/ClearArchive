@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using ClearArchive.Core;
@@ -562,7 +563,66 @@ public sealed class ArchiveWindowTests
             Capture(window, name + "-selection");
             FocusByTab(window, Control<Button>(window, "OpenButton"));
             Capture(window, name + "-toolbar-focus");
+            FocusByTab(window, Control<TextBox>(window, "SearchBox"));
+            Capture(window, name + "-search-focus");
+            FocusByTab(window, Control<TextBox>(window, "DestinationBox"));
+            Capture(window, name + "-destination-focus");
+            var overwrite = Control<CheckBox>(window, "OverwriteCheckBox");
+            FocusByTab(window, overwrite);
+            Assert.False(overwrite.IsChecked);
+            Press(window, PhysicalKey.Space);
+            Assert.True(overwrite.IsChecked);
+            Capture(window, name + "-overwrite-focus");
+            Press(window, PhysicalKey.Space);
+            Assert.False(overwrite.IsChecked);
+
+            var menu = Control<ContextMenu>(window, "EntryMenu");
+            menu.Open(Control<ListBox>(window, "EntryList"));
+            Assert.True(menu.IsOpen);
+            Capture(window, name + "-context-menu");
+            menu.Close();
         });
+    }
+
+    [AvaloniaFact]
+    public async Task ThemeChangesUpdateExistingControlsWithoutResettingTheOpenArchive()
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new ArchiveService(), async window =>
+        {
+            SetTheme(window, false);
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, Row(window, "readme.txt"));
+            var entries = Control<ListBox>(window, "EntryList");
+            var selected = entries.SelectedItem;
+            var count = entries.ItemCount;
+            var open = Control<Button>(window, "OpenButton");
+            var search = Control<TextBox>(window, "SearchBox");
+            var lightSurface = ColorOf(window.Background);
+            var lightButton = ColorOf(open.Background);
+            var lightText = ColorOf(search.Foreground);
+
+            SetTheme(window, true);
+            Assert.NotEqual(lightSurface, ColorOf(window.Background));
+            Assert.NotEqual(lightButton, ColorOf(open.Background));
+            Assert.NotEqual(lightText, ColorOf(search.Foreground));
+            Assert.Same(selected, entries.SelectedItem);
+            Assert.Equal(count, entries.ItemCount);
+            Assert.Equal(fixture.Destination, Control<TextBox>(window, "DestinationBox").Text);
+            Assert.True(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            Capture(window, "live-theme-dark");
+
+            SetTheme(window, false);
+            Assert.Equal(lightSurface, ColorOf(window.Background));
+            Assert.Equal(lightButton, ColorOf(open.Background));
+            Assert.Equal(lightText, ColorOf(search.Foreground));
+            Assert.Same(selected, entries.SelectedItem);
+            Assert.Equal(fixture.Destination, Control<TextBox>(window, "DestinationBox").Text);
+            Capture(window, "live-theme-light-restored");
+        });
+
+        static Color ColorOf(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
     }
 
     [AvaloniaFact]

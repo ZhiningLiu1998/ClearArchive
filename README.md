@@ -58,15 +58,23 @@ administrator rights. It is not code-signed, so Windows SmartScreen may warn the
 
 ## Build from source
 
-Install the .NET SDK version in `global.json` and PowerShell 7. From the repository root:
+Build and test locally first. Install the .NET SDK version in `global.json` and PowerShell 7, then
+from the repository root:
 
 ```powershell
 pwsh -File scripts/test.ps1
 pwsh -File scripts/publish-windows.ps1
 ```
 
-The package is written to `artifacts/packages/ClearArchive-0.1.1-win-x64.zip`. To run the app
+The package is written to `artifacts/packages/ClearArchive-0.1.2-win-x64.zip`. To run the app
 during development, use `dotnet run --project src/ClearArchive.App`.
+
+The **Windows build and test** workflow runs only when started manually, on a standard
+`windows-2022` runner, and keeps its artifacts for 3 days; it is meant for release candidates.
+To repeat only the packaged-app checks, start it with `package_run_id` set to an earlier
+successful run.
+
+UI changes follow the shared Clear design standard in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
