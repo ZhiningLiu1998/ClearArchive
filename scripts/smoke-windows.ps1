@@ -186,12 +186,12 @@ function Confirm-PackageProvenance {
 function Select-NativePath {
     param([string] $ButtonId, [string] $Path, [string] $Screenshot)
     $opening = [SmokeWindow]::InvokeAsync((Get-ReadyControl $ButtonId))
-    $condition = [Windows.Automation.AndCondition]::new(
+    $dialogCondition = [Windows.Automation.AndCondition]::new(
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $script:application.Id),
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty, '#32770'))
     Wait-For {
         $script:dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst(
-            [Windows.Automation.TreeScope]::Children, $condition)
+            [Windows.Automation.TreeScope]::Children, $dialogCondition)
         $null -ne $script:dialog
     } "native dialog opened by $ButtonId"
     $handle = [IntPtr]$script:dialog.Current.NativeWindowHandle
