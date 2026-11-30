@@ -314,6 +314,7 @@
       <Setter Property="Grid.Row" Value="0" />
       <Setter Property="Grid.Column" Value="3" />
       <Setter Property="Margin" Value="16,0,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
     <Style Selector="Grid#ActivityArea">
       <Setter Property="Grid.Row" Value="1" />
@@ -410,8 +411,8 @@
                  AutomationProperties.Name="Search archive"
                  ToolTip.Tip="Search this folder and its subfolders (Ctrl+F)">
           <TextBox.InnerLeftContent>
-            <c:Icon Data="{StaticResource IconSearch}" Width="16" Height="16" DesignSize="16" Margin="10,0,0,0"
-                    Foreground="{DynamicResource TextSecondaryBrush}" />
+            <c:Icon Classes="field-icon" Classes.disabled="{Binding !#SearchBox.IsEnabled}"
+                    Data="{StaticResource IconSearch}" Width="16" Height="16" DesignSize="16" Margin="10,0,0,0" />
           </TextBox.InnerLeftContent>
         </TextBox>
       </Grid>

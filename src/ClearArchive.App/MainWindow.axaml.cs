@@ -17,7 +17,8 @@ public partial class MainWindow : Window
 {
     private enum SortColumn { Name, Size, Packed, Modified }
 
-    private enum StatusKind { Normal, Error, Success }
+    /// <summary>Success wrote files; Done finished without error but wrote nothing.</summary>
+    private enum StatusKind { Normal, Error, Success, Done }
 
     private static readonly CompareOptions NameCompareOptions = GetNameCompareOptions();
     private static readonly string[] ArchivePatterns =
@@ -459,7 +460,8 @@ public partial class MainWindow : Window
             _password = request.Password;
             HidePasswordPrompt();
             _outputFolder = ExistingFolder(result.Destination);
-            SetStatus(Describe(result), StatusKind.Success, tip: result.Destination);
+            SetStatus(Describe(result), result.ExtractedFiles > 0 ? StatusKind.Success : StatusKind.Done,
+                tip: result.Destination);
         }
         catch (ArchivePasswordException ex)
         {
@@ -663,8 +665,9 @@ public partial class MainWindow : Window
     {
         StatusText.Text = text;
         ToolTip.SetTip(StatusText, string.IsNullOrEmpty(text) ? null : tip ?? text);
+        // "success" marks any finished extraction for automation; only one that wrote files shows a check.
         StatusText.Classes.Set("error", kind == StatusKind.Error);
-        StatusText.Classes.Set("success", kind == StatusKind.Success);
+        StatusText.Classes.Set("success", kind is StatusKind.Success or StatusKind.Done);
         StatusBanner.Classes.Set("error", kind == StatusKind.Error);
         StatusBanner.Classes.Set("success", kind == StatusKind.Success);
         StatusIcon.Data = (Geometry)this.FindResource(kind switch

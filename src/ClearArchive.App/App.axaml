@@ -263,15 +263,25 @@
       <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <!-- Disabled fields lose their fill and keep a hairline, like disabled buttons. -->
     <Style Selector="TextBox.field:disabled /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="{DynamicResource FillSelectedBrush}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorderBrush}" />
     </Style>
     <Style Selector="TextBox.field:disabled">
       <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
     </Style>
     <Style Selector="TextBox.field /template/ TextBlock#PART_Watermark, TextBox.field /template/ TextBlock#PART_FloatingWatermark">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBox.field:disabled /template/ TextBlock#PART_Watermark, TextBox.field:disabled /template/ TextBlock#PART_FloatingWatermark">
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    </Style>
+    <Style Selector="c|Icon.field-icon">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="c|Icon.field-icon.disabled">
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
     </Style>
 
     <Style Selector="CheckBox">
