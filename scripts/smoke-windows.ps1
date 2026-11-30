@@ -515,6 +515,7 @@ function Save-AutomationTree {
 
 . (Join-Path $PSScriptRoot 'Windows-BackdropChecks.ps1')
 . (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
+. (Join-Path $PSScriptRoot 'Windows-BackdropReference.ps1')
 $backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'ClearArchive' } else { $null }
 
 try {
@@ -647,6 +648,15 @@ catch {
     $report.status = 'failed'
     $report.error = $_.Exception.Message
     $report.errorLocation = $_.ScriptStackTrace
+    if ($CheckBackdrop -and $report.error -like '*did not reveal changing content*') {
+        try {
+            Invoke-BackdropReference -ApplicationDirectory (Join-Path $work 'app') `
+                -WorkDirectory (Join-Path $work 'backdrop-reference') `
+                -EvidenceDirectory (Join-Path $EvidenceDirectory 'backdrop-reference')
+        } catch {
+            $report.backdropReferenceError = $_.Exception.Message
+        }
+    }
     if ($script:application -and !$script:application.HasExited) {
         try { Save-Window 'failure' } catch { Write-Warning $_.Exception.Message }
         try { Save-AutomationTree } catch { Write-Warning $_.Exception.Message }

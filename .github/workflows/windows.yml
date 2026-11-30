@@ -75,10 +75,18 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        if: inputs.check_backdrop
+        with:
+          global-json-file: global.json
       - name: Resolve package source commit
         id: source
         shell: pwsh
