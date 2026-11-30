@@ -28,6 +28,7 @@ public static class SmokeWindow {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(
@@ -36,6 +37,75 @@ public static class SmokeWindow {
         return Task.Run(() => {
             ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         });
+    }
+}
+'@
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SmokeChooser {
+    public sealed class ControlInfo {
+        public long WindowHandle;
+        public long ParentHandle;
+        public int Id;
+        public uint ProcessId;
+        public string ClassName;
+        public bool Enabled;
+        public bool Visible;
+    }
+    private delegate bool EnumWindowProc(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(
+        IntPtr parent, EnumWindowProc callback, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(
+        IntPtr window, StringBuilder text, int capacity);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr SendText(
+        IntPtr window, uint message, IntPtr wParam, string text, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr ReadText(
+        IntPtr window, uint message, IntPtr wParam, StringBuilder text, uint flags, uint timeout, out IntPtr result);
+    private static ControlInfo Describe(IntPtr window) {
+        var className = new StringBuilder(256);
+        GetClassName(window, className, className.Capacity);
+        uint processId;
+        GetWindowThreadProcessId(window, out processId);
+        return new ControlInfo {
+            WindowHandle = window.ToInt64(), ParentHandle = GetParent(window).ToInt64(),
+            Id = GetDlgCtrlID(window), ProcessId = processId, ClassName = className.ToString(),
+            Enabled = IsWindowEnabled(window), Visible = IsWindowVisible(window)
+        };
+    }
+    public static ControlInfo[] GetControls(IntPtr parent) {
+        var controls = new List<ControlInfo> { Describe(parent) };
+        EnumChildWindows(parent, (window, parameter) => {
+            controls.Add(Describe(window));
+            return true;
+        }, IntPtr.Zero);
+        return controls.ToArray();
+    }
+    public static void SetText(IntPtr window, string text) {
+        IntPtr result;
+        // WM_SETTEXT, with SMTO_ABORTIFHUNG and a bounded wait.
+        if (SendText(window, 0x000C, IntPtr.Zero, text, 0x0002, 5000, out result) == IntPtr.Zero ||
+            result == IntPtr.Zero) {
+            throw new InvalidOperationException("The native filename edit rejected WM_SETTEXT.");
+        }
+    }
+    public static string GetText(IntPtr window) {
+        var text = new StringBuilder(32768);
+        IntPtr result;
+        // WM_GETTEXT also works for an edit control in another process.
+        if (ReadText(window, 0x000D, new IntPtr(text.Capacity), text, 0x0002, 5000, out result) == IntPtr.Zero) {
+            throw new InvalidOperationException("Cannot read the native filename edit.");
+        }
+        return text.ToString();
     }
 }
 '@
@@ -183,47 +253,82 @@ function Confirm-PackageProvenance {
     Record-Check 'Package hash and embedded commit match the tested source'
 }
 
+function Get-NativeChooserControls {
+    param([object[]] $Controls, [int] $ApplicationProcessId)
+    $byHandle = @{}
+    foreach ($control in $Controls) { $byHandle[[long]$control.WindowHandle] = $control }
+    $fields = @(
+        foreach ($control in $Controls) {
+            if ($control.ClassName -ne 'Edit' -or !$control.Enabled -or !$control.Visible -or
+                $control.ProcessId -ne $ApplicationProcessId) { continue }
+            $ancestor = $control
+            while ($ancestor) {
+                # Common dialog filename controls: cmb13 (1148) and edt1 (1152).
+                if ($ancestor.Id -in 1148, 1152) { $control; break }
+                $ancestor = $byHandle[[long]$ancestor.ParentHandle]
+            }
+        }
+    )
+    $buttons = @($Controls | Where-Object {
+        $_.Id -eq 1 -and $_.ClassName -eq 'Button' -and $_.Enabled -and $_.Visible -and
+            $_.ProcessId -eq $ApplicationProcessId
+    })
+    if ($fields.Count -gt 1 -or $buttons.Count -gt 1) {
+        throw "Ambiguous native chooser controls: $($fields.Count) filename edits, $($buttons.Count) confirm buttons."
+    }
+    if ($fields.Count -eq 1 -and $buttons.Count -eq 1) {
+        [pscustomobject]@{ Field = $fields[0]; Accept = $buttons[0] }
+    }
+}
+
 function Select-NativePath {
     param([string] $ButtonId, [string] $Path, [string] $Screenshot)
     $opening = [SmokeWindow]::InvokeAsync((Get-ReadyControl $ButtonId))
     $dialogCondition = [Windows.Automation.AndCondition]::new(
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $script:application.Id),
-        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty, '#32770'))
+        [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Window))
     Wait-For {
-        $script:dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst(
-            [Windows.Automation.TreeScope]::Children, $dialogCondition)
-        $null -ne $script:dialog
+        if ($opening.IsFaulted) { $opening.GetAwaiter().GetResult() }
+        $script:dialog = $script:automation.FindFirst([Windows.Automation.TreeScope]::Descendants, $dialogCondition)
+        $script:dialog -and $script:dialog.Current.NativeWindowHandle -ne 0
     } "native dialog opened by $ButtonId"
     $handle = [IntPtr]$script:dialog.Current.NativeWindowHandle
-    Save-AutomationTree -Root $script:dialog -Name "$Screenshot-controls"
-    $field = Get-ReadyControl '1148' -Root $script:dialog
-    $value = $null
-    if (!$field.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
-        $field = $field.FindFirst([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit))
-        if (!$field) { throw 'The native chooser name control has no editable child.' }
-        $value = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-    }
-    ([Windows.Automation.ValuePattern]$value).SetValue($Path)
-    if (([Windows.Automation.ValuePattern]$value).Current.Value -cne $Path) {
-        throw 'The native chooser did not accept the requested path.'
-    }
-    $report.nativeDialogs.Add([ordered]@{
+    $dialogRecord = [ordered]@{
         button = $ButtonId
         title = $script:dialog.Current.Name
         className = $script:dialog.Current.ClassName
         processId = $script:dialog.Current.ProcessId
         windowHandle = $handle.ToInt64()
-        selectedPath = ([Windows.Automation.ValuePattern]$value).Current.Value
+        requestedPath = $Path
+        selectedPath = $null
+        inputMethod = 'Native Edit WM_SETTEXT/WM_GETTEXT and Button BM_CLICK'
+        nameField = $null
+        acceptButton = $null
         screenshot = "$Screenshot.png"
-    })
+    }
+    $report.nativeDialogs.Add($dialogRecord)
+    Wait-For {
+        $null -ne (Get-NativeChooserControls ([SmokeChooser]::GetControls($handle)) $script:application.Id)
+    } 'native filename edit and confirm button'
+    Save-AutomationTree -Root $script:dialog -Name "$Screenshot-controls"
+    $chooser = Get-NativeChooserControls ([SmokeChooser]::GetControls($handle)) $script:application.Id
+    $dialogRecord.nameField = $chooser.Field
+    $dialogRecord.acceptButton = $chooser.Accept
+    $fieldHandle = [IntPtr]$chooser.Field.WindowHandle
+    [SmokeChooser]::SetText($fieldHandle, $Path)
+    $dialogRecord.selectedPath = [SmokeChooser]::GetText($fieldHandle)
+    if ($dialogRecord.selectedPath -cne $Path) {
+        throw 'The native chooser did not accept the requested path.'
+    }
     Save-Window $Screenshot -WindowHandle $handle
-    $accept = Get-ReadyControl '1' -Root $script:dialog
-    $accepting = [SmokeWindow]::InvokeAsync($accept)
+    Wait-For { [SmokeWindow]::GetForegroundWindow() -eq $handle } 'native chooser to be foreground' -Seconds 5
+    if (![SmokeWindow]::PostMessage([IntPtr]$chooser.Accept.WindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw 'Cannot click the native chooser confirm button.'
+    }
     Wait-For { ![SmokeWindow]::IsWindow($handle) } 'native chooser to close after selection'
-    Wait-For { $opening.IsCompleted -and $accepting.IsCompleted } 'native chooser actions to finish'
+    Wait-For { $opening.IsCompleted } 'native chooser action to finish'
     $opening.GetAwaiter().GetResult()
-    $accepting.GetAwaiter().GetResult()
     $script:dialog = $null
 }
 
@@ -303,18 +408,27 @@ function Save-AutomationTree {
     param($Root = $script:automation, [string] $Name = 'automation-tree')
     if (!$Root) { return }
     $elements = $Root.FindAll(
-        [Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        [Windows.Automation.TreeScope]::Subtree, [Windows.Automation.Condition]::TrueCondition)
     $items = foreach ($element in $elements) {
         [ordered]@{
             id = $element.Current.AutomationId
             name = $element.Current.Name
             type = $element.Current.ControlType.ProgrammaticName
+            className = $element.Current.ClassName
+            processId = $element.Current.ProcessId
+            windowHandle = $element.Current.NativeWindowHandle
+            patterns = @($element.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName })
             enabled = $element.Current.IsEnabled
             offscreen = $element.Current.IsOffscreen
         }
     }
     @($items) | ConvertTo-Json -Depth 4 |
         Set-Content (Join-Path $EvidenceDirectory "$Name.json") -Encoding utf8
+    $nativeHandle = [IntPtr]$Root.Current.NativeWindowHandle
+    if ($nativeHandle -ne [IntPtr]::Zero) {
+        @([SmokeChooser]::GetControls($nativeHandle)) | ConvertTo-Json -Depth 4 |
+            Set-Content (Join-Path $EvidenceDirectory "$Name-native.json") -Encoding utf8
+    }
 }
 
 try {
@@ -449,6 +563,7 @@ finally {
             $report.status = 'failed'
             $report.cleanupError = $_.Exception.Message
             if (!$script:application.HasExited) {
+                $report.processes[$report.processes.Count - 1].forcedTermination = $true
                 Stop-Process -Id $script:application.Id -Force
                 $script:application.WaitForExit()
             }
