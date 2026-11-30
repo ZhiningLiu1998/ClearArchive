@@ -146,6 +146,8 @@ function Start-Application {
         command = @($options.FilePath, $ArchivePath)
         exitCode = $null
     })
+    # Windows PowerShell needs the handle cached before a redirected process exits.
+    $null = $script:application.Handle
     Wait-For {
         $script:application.Refresh()
         $script:application.MainWindowHandle -ne [IntPtr]::Zero
@@ -158,11 +160,15 @@ function Close-Application {
     if (!$script:application) { return }
     if (!$script:application.HasExited) {
         if (!$script:application.CloseMainWindow()) { throw 'Application rejected its close request.' }
-        if (!$script:application.WaitForExit(10000)) { throw 'Application did not exit cleanly within 10 seconds.' }
     }
-    $report.processes[$report.processes.Count - 1].exitCode = $script:application.ExitCode
-    if ($script:application.ExitCode -ne 0) { throw "Application exited with code $($script:application.ExitCode)." }
+    if (!$script:application.WaitForExit(10000)) { throw 'Application did not exit cleanly within 10 seconds.' }
+    $script:application.WaitForExit()
+    $exitCode = $script:application.ExitCode
+    $report.processes[$report.processes.Count - 1].exitCode = $exitCode
+    if ($null -eq $exitCode) { throw 'Application exited, but its exit code could not be read.' }
+    if ($exitCode -ne 0) { throw "Application exited with code $exitCode." }
     Record-Check 'Application closed with exit code 0'
+    $script:application.Dispose()
     $script:application = $null
     $script:automation = $null
 }
@@ -258,6 +264,13 @@ finally {
                 $script:application.WaitForExit()
             }
             $report.processes[$report.processes.Count - 1].exitCode = $script:application.ExitCode
+        }
+        finally {
+            if ($script:application) {
+                $script:application.Dispose()
+                $script:application = $null
+                $script:automation = $null
+            }
         }
     }
     $report.finishedUtc = [DateTimeOffset]::UtcNow.ToString('o')
