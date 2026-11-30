@@ -24,16 +24,18 @@ public sealed class EntryRow
 /// <summary>A breadcrumb button for a folder on the current path.</summary>
 public sealed class Crumb
 {
-    internal Crumb(ArchiveNode folder, string label, bool isFirst)
+    internal Crumb(ArchiveNode folder, string label, bool isFirst, bool isLast)
     {
         Folder = folder;
         Label = label;
         IsFirst = isFirst;
+        IsLast = isLast;
     }
 
     internal ArchiveNode Folder { get; }
     public string Label { get; }
     public bool IsFirst { get; }
+    public bool IsLast { get; }
 }
 
 internal static class Format
@@ -61,7 +63,7 @@ internal static class Format
         // ZIP stores local time without a zone; formats that store UTC are shown in local time.
         if (time.Kind == DateTimeKind.Utc)
             time = time.ToLocalTime();
-        return time.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
+        return time.ToString("g", CultureInfo.CurrentCulture);
     }
 
     public static string Count(int count, string noun) =>

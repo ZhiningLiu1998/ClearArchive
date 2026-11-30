@@ -68,6 +68,9 @@ internal static class UiDriver
         if (string.IsNullOrWhiteSpace(directory))
             return;
         Directory.CreateDirectory(directory);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
         using var image = window.CaptureRenderedFrame();
         Assert.NotNull(image);
         image.Save(Path.Combine(directory, name + ".png"));

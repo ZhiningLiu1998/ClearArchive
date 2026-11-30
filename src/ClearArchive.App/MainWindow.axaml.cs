@@ -7,7 +7,9 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using ClearArchive.App.Controls;
 using ClearArchive.Core;
+using IconControl = ClearArchive.App.Controls.Icon;
 
 namespace ClearArchive.App;
 
@@ -22,7 +24,7 @@ public partial class MainWindow : Window
         ["*.zip", "*.7z", "*.rar", "*.tar", "*.gz", "*.tgz", "*.bz2", "*.tbz2", "*.tbz", "*.xz", "*.txz"];
 
     private readonly IArchiveService _service;
-    private readonly Dictionary<SortColumn, PathIcon> _sortIcons;
+    private readonly Dictionary<SortColumn, (Button Header, IconControl Icon)> _sortHeaders;
     private ArchiveContents? _contents;
     private ArchiveNode? _folder;
     private string? _password;
@@ -31,6 +33,7 @@ public partial class MainWindow : Window
     private bool _closeWhenIdle;
     private string? _outputFolder;
     private Control? _focusBeforeOperation;
+    private string _summary = "";
     private bool _focusWasVisible;
     private SortColumn _sortColumn = SortColumn.Name;
     private bool _sortDescending;
@@ -43,12 +46,12 @@ public partial class MainWindow : Window
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         InitializeComponent();
-        _sortIcons = new()
+        _sortHeaders = new()
         {
-            [SortColumn.Name] = SortNameIcon,
-            [SortColumn.Size] = SortSizeIcon,
-            [SortColumn.Packed] = SortPackedIcon,
-            [SortColumn.Modified] = SortModifiedIcon
+            [SortColumn.Name] = (SortNameButton, SortNameIcon),
+            [SortColumn.Size] = (SortSizeButton, SortSizeIcon),
+            [SortColumn.Packed] = (SortPackedButton, SortPackedIcon),
+            [SortColumn.Modified] = (SortModifiedButton, SortModifiedIcon)
         };
 
         OpenButton.Click += async (_, _) => await ShowFailuresAsync(PickArchiveAsync, "Can't show the open dialog");
@@ -80,11 +83,14 @@ public partial class MainWindow : Window
         ExtractAllButton.Click += async (_, _) => await ExtractAsync(selectedOnly: false);
         CancelButton.Click += (_, _) => CancelOperation();
         OpenFolderButton.Click += async (_, _) => await ShowFailuresAsync(OpenOutputFolderAsync, "Can't open the destination folder");
+        StatusDismissButton.Click += (_, _) => DismissStatus();
         Root.SizeChanged += (_, e) => Root.Classes.Set("compact", e.NewSize.Width < 640);
         AddHandler(DragDrop.DragEnterEvent, OnDragOver);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropOverlay.IsVisible = false);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        Opened += (_, _) => TitleBarTheme.Apply(this);
+        ActualThemeVariantChanged += (_, _) => TitleBarTheme.Apply(this);
 
         UpdateSortIcons();
         UpdateCommands();
@@ -167,12 +173,12 @@ public partial class MainWindow : Window
         catch (ArchivePasswordException ex)
         {
             Title = $"{name} - ClearArchive";
-            RequestPassword(password is null ? $"Enter the password for {name}." : ex.Message,
-                wasWrong: password is not null, retry => OpenAsync(fullPath, retry));
+            RequestPassword(name, "Enter the password to open this archive.",
+                password is null ? null : ex.Message, retry => OpenAsync(fullPath, retry));
         }
         catch (OperationCanceledException)
         {
-            SetStatus("Opening canceled.");
+            SetStatus("");
         }
         catch (Exception ex)
         {
@@ -192,8 +198,10 @@ public partial class MainWindow : Window
         Title = $"{Path.GetFileName(contents.Path)} - ClearArchive";
         DestinationBox.Text = DefaultDestination(contents.Path, root);
         Navigate(root);
-        var summary = $"{contents.Format} · {Format.Count(root.FileCount, "file")}";
-        SetStatus(root.Size > 0 ? $"{summary} · {Format.Size(root.Size)}" : summary);
+        _summary = $"{contents.Format} · {Format.Count(root.FileCount, "file")}";
+        if (root.Size > 0)
+            _summary += $" · {Format.Size(root.Size)}";
+        SetStatus("");
         FocusEntries(null, NavigationMethod.Unspecified);
     }
 
@@ -203,13 +211,13 @@ public partial class MainWindow : Window
         _folder = null;
         _password = null;
         _outputFolder = null;
+        _summary = "";
         HidePasswordPrompt();
         Title = "ClearArchive";
         SearchBox.Text = string.Empty;
         DestinationBox.Text = string.Empty;
         EntryList.ItemsSource = null;
         Breadcrumbs.ItemsSource = null;
-        OpenFolderButton.IsVisible = false;
         SetStatus("");
         UpdateCommands();
     }
@@ -235,8 +243,10 @@ public partial class MainWindow : Window
         else
             RefreshEntries();
 
-        Breadcrumbs.ItemsSource = folder.AncestorsAndSelf()
-            .Select((node, index) => new Crumb(node, index == 0 ? Path.GetFileName(_contents!.Path) : node.Name, index == 0))
+        var path = folder.AncestorsAndSelf().ToArray();
+        Breadcrumbs.ItemsSource = path
+            .Select((node, index) => new Crumb(node, index == 0 ? Path.GetFileName(_contents!.Path) : node.Name,
+                isFirst: index == 0, isLast: index == path.Length - 1))
             .ToArray();
         Dispatcher.UIThread.Post(() => BreadcrumbScroller.ScrollToEnd(), DispatcherPriority.Loaded);
 
@@ -317,10 +327,12 @@ public partial class MainWindow : Window
 
     private void UpdateSortIcons()
     {
-        foreach (var (column, icon) in _sortIcons)
+        var chevron = (Geometry)this.FindResource(_sortDescending ? "IconChevronDown" : "IconChevronUp")!;
+        foreach (var (column, (header, icon)) in _sortHeaders)
         {
+            header.Classes.Set("active", column == _sortColumn);
             icon.IsVisible = column == _sortColumn;
-            icon.Data = (Geometry)this.FindResource(_sortDescending ? "SortDescendingIcon" : "SortAscendingIcon")!;
+            icon.Data = chevron;
         }
     }
 
@@ -435,7 +447,7 @@ public partial class MainWindow : Window
 
     private async Task RunExtractionAsync(ExtractionRequest request)
     {
-        var token = BeginOperation("Extracting…");
+        var token = BeginOperation("Preparing to extract…");
         var progress = new Progress<ExtractionProgress>(report =>
         {
             if (_operation?.Token == token && !token.IsCancellationRequested)
@@ -447,12 +459,12 @@ public partial class MainWindow : Window
             _password = request.Password;
             HidePasswordPrompt();
             _outputFolder = ExistingFolder(result.Destination);
-            SetStatus(Describe(result), StatusKind.Success);
+            SetStatus(Describe(result), StatusKind.Success, tip: result.Destination);
         }
         catch (ArchivePasswordException ex)
         {
-            RequestPassword(request.Password is null ? $"Enter the password for {Path.GetFileName(request.ArchivePath)}." : ex.Message,
-                wasWrong: request.Password is not null,
+            RequestPassword(Path.GetFileName(request.ArchivePath), "Enter the password to extract these files.",
+                request.Password is null ? null : ex.Message,
                 retry => RunExtractionAsync(request with { Password = retry }));
         }
         catch (OperationCanceledException)
@@ -486,26 +498,34 @@ public partial class MainWindow : Window
             OperationProgress.Value = Math.Min(report.FilesCompleted, report.TotalFiles);
         }
         if (!string.IsNullOrEmpty(report.Entry))
-            SetStatus($"Extracting {report.Entry}");
+            SummaryText.Text = $"Extracting {report.Entry}";
     }
 
+    /// <summary>A short result: the count and the destination folder name (the full path is in the tooltip).</summary>
     private static string Describe(ExtractionResult result)
     {
-        var parts = new List<string>
-        {
-            result.ExtractedFiles > 0
-                ? $"Extracted {Format.Count(result.ExtractedFiles, "file")} to {result.Destination}."
-                : result.SkippedFiles + result.SkippedLinks > 0 ? "Nothing extracted." : "No files to extract."
-        };
+        var parts = new List<string>();
+        if (result.ExtractedFiles > 0)
+            parts.Add($"Extracted {Format.Count(result.ExtractedFiles, "file")} to “{FolderName(result.Destination)}”.");
+        else if (result.SkippedFiles + result.SkippedLinks > 0)
+            parts.Add("Nothing extracted.");
+        else
+            return "No files to extract.";
         if (result.SkippedFiles > 0)
             parts.Add(result.SkippedFiles == 1
-                ? "1 file already existed and was skipped."
-                : $"{Format.Count(result.SkippedFiles, "file")} already existed and were skipped.");
+                ? "1 existing file was skipped."
+                : $"{Format.Count(result.SkippedFiles, "existing file")} were skipped.");
         if (result.SkippedLinks > 0)
             parts.Add(result.SkippedLinks == 1
                 ? "1 link was not extracted."
                 : $"{Format.Count(result.SkippedLinks, "link")} were not extracted.");
         return string.Join(" ", parts);
+    }
+
+    private static string FolderName(string path)
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        return name.Length > 0 ? name : path;
     }
 
     private static string? ExistingFolder(string path)
@@ -521,12 +541,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RequestPassword(string message, bool wasWrong, Func<string, Task> retry)
+    /// <summary>
+    /// Shows the password card. The status line keeps the same message for assistive technology and
+    /// tests; the banner stays hidden while the card is open.
+    /// </summary>
+    private void RequestPassword(string archiveName, string hint, string? error, Func<string, Task> retry)
     {
         _passwordRetry = retry;
+        PasswordTitle.Text = archiveName;
+        PasswordHint.Text = hint;
+        PasswordError.Text = error ?? "";
+        PasswordError.IsVisible = error is not null;
         PasswordBox.Text = string.Empty;
         PasswordPanel.IsVisible = true;
-        SetStatus(message, wasWrong ? StatusKind.Error : StatusKind.Normal);
+        SetStatus(error ?? hint, error is null ? StatusKind.Normal : StatusKind.Error);
         UpdateCommands();
         Dispatcher.UIThread.Post(() => PasswordBox.Focus(), DispatcherPriority.Loaded);
     }
@@ -564,6 +592,7 @@ public partial class MainWindow : Window
     {
         _passwordRetry = null;
         PasswordBox.Text = string.Empty;
+        PasswordError.Text = string.Empty;
         PasswordPanel.IsVisible = false;
     }
 
@@ -576,14 +605,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private CancellationToken BeginOperation(string status)
+    private CancellationToken BeginOperation(string activity)
     {
         // Disabled controls lose focus, so remember it and give it back when the operation ends.
         _focusBeforeOperation = FocusManager?.GetFocusedElement() as Control;
         _focusWasVisible = _focusBeforeOperation?.Classes.Contains(":focus-visible") == true;
         _operation = new CancellationTokenSource();
         _outputFolder = null;
-        SetStatus(status);
+        if (!PasswordPanel.IsVisible)
+            SetStatus("");
+        SummaryText.Text = activity;
         OperationProgress.IsIndeterminate = true;
         OperationProgress.Value = 0;
         OperationProgress.IsVisible = true;
@@ -625,15 +656,33 @@ public partial class MainWindow : Window
             return;
         operation.Cancel();
         CancelButton.IsEnabled = false;
-        SetStatus("Canceling…");
+        SummaryText.Text = "Canceling…";
     }
 
-    private void SetStatus(string text, StatusKind kind = StatusKind.Normal)
+    private void SetStatus(string text, StatusKind kind = StatusKind.Normal, string? tip = null)
     {
         StatusText.Text = text;
-        ToolTip.SetTip(StatusText, string.IsNullOrEmpty(text) ? null : text);
+        ToolTip.SetTip(StatusText, string.IsNullOrEmpty(text) ? null : tip ?? text);
         StatusText.Classes.Set("error", kind == StatusKind.Error);
         StatusText.Classes.Set("success", kind == StatusKind.Success);
+        StatusBanner.Classes.Set("error", kind == StatusKind.Error);
+        StatusBanner.Classes.Set("success", kind == StatusKind.Success);
+        StatusIcon.Data = (Geometry)this.FindResource(kind switch
+        {
+            StatusKind.Error => "IconError",
+            StatusKind.Success => "IconCheckCircle",
+            _ => "IconInfo"
+        })!;
+        StatusBanner.IsVisible = text.Length > 0 && !PasswordPanel.IsVisible;
+    }
+
+    private void DismissStatus()
+    {
+        _outputFolder = null;
+        SetStatus("");
+        UpdateCommands();
+        if (_contents is not null)
+            FocusEntries(EntryList.SelectedItem as EntryRow, NavigationMethod.Tab);
     }
 
     private void UpdateCommands()
@@ -642,25 +691,46 @@ public partial class MainWindow : Window
         var open = _contents is not null;
         var prompting = PasswordPanel.IsVisible;
         var selected = EntryList.SelectedItems?.Count ?? 0;
+        var count = EntryList.ItemCount;
+        var query = SearchBox.Text?.Trim() ?? "";
 
+        // With nothing open, Open is the one primary action; otherwise Extract all is.
         OpenButton.IsEnabled = !busy;
+        OpenButton.Classes.Set("primary", !open && !prompting);
+        OpenButton.Classes.Set("push", open || prompting);
         SortNameButton.IsEnabled = SortSizeButton.IsEnabled = SortPackedButton.IsEnabled = SortModifiedButton.IsEnabled = open;
         UpButton.IsEnabled = _folder?.Parent is not null;
         SearchBox.IsEnabled = open;
+        ListHeader.IsVisible = open;
+        Footer.IsVisible = open || (busy && !prompting);
         // A pending password retry keeps the destination and options it was started with.
         DestinationBox.IsEnabled = BrowseButton.IsEnabled = OverwriteCheckBox.IsEnabled = open && !busy && !prompting;
         ExtractAllButton.IsEnabled = open && !busy && !prompting;
         ExtractSelectedButton.IsEnabled = open && !busy && !prompting && selected > 0;
         PasswordBox.IsEnabled = PasswordSubmitButton.IsEnabled = PasswordCancelButton.IsEnabled = !busy;
         OpenFolderButton.IsVisible = !busy && _outputFolder is not null;
+        StatusBanner.IsVisible = !string.IsNullOrEmpty(StatusText.Text) && !prompting;
+        PasswordScrim.IsVisible = prompting && open;
 
-        var count = EntryList.ItemCount;
-        SelectionText.Text = !open || busy ? "" :
-            selected > 0 ? $"{selected:N0} of {Format.Count(count, "item")} selected" : Format.Count(count, "item");
-        ListHint.Text = busy || prompting ? "" :
-            !open ? "Open an archive or drop it here" :
-            count > 0 ? "" :
-            string.IsNullOrEmpty(SearchBox.Text) ? "This folder is empty" : "No matches";
+        if (!busy)
+        {
+            var scope = query.Length > 0 ? Format.Count(count, "result") : _summary;
+            SummaryText.Text = !open ? "" : selected > 0 ? $"{scope} · {selected:N0} selected" : scope;
+        }
+
+        var (icon, title, detail) =
+            prompting || busy ? (null, "", "") :
+            !open ? ("IconArchive", "Drop an archive to open it", "ZIP, 7z, RAR, TAR, GZip, BZip2 or XZ") :
+            count > 0 ? (null, "", "") :
+            query.Length > 0 ? ("IconSearchLarge", "No results", $"Nothing in this folder matches “{query}”.") :
+            ("IconFolder", "This folder is empty", "");
+        EmptyState.IsVisible = title.Length > 0;
+        DropZone.IsVisible = !open && !busy && !prompting;
+        EmptyStateTitle.Text = title;
+        EmptyStateDetail.Text = detail;
+        EmptyStateDetail.IsVisible = detail.Length > 0;
+        if (icon is not null)
+            EmptyStateIcon.Data = (Geometry)this.FindResource(icon)!;
     }
 
     private async Task PickArchiveAsync()

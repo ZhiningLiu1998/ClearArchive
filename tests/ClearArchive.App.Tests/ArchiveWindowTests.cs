@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using ClearArchive.Core;
 using Xunit;
@@ -14,17 +16,20 @@ namespace ClearArchive.App.Tests;
 
 public sealed class ArchiveWindowTests
 {
-    [AvaloniaFact]
-    public async Task EmptyWindowMakesOpeningAvailableAndExtractionUnavailable()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptyWindowMakesOpeningAvailableAndExtractionUnavailable(bool dark)
     {
         await InWindow(new TestArchiveService(), window =>
         {
+            SetTheme(window, dark);
             Assert.True(Control<Button>(window, "OpenButton").IsEffectivelyEnabled);
             Assert.False(Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled);
             Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
             Assert.Empty(Control<ListBox>(window, "EntryList").Items);
             Assert.False(Control<CheckBox>(window, "OverwriteCheckBox").IsChecked);
-            Capture(window, "empty");
+            Capture(window, dark ? "empty-dark" : "empty");
             return Task.CompletedTask;
         });
     }
@@ -44,6 +49,14 @@ public sealed class ArchiveWindowTests
             Assert.NotNull(Row(window, "nested"));
             Capture(window, "folder-navigation");
 
+            Click(window, Row(window, "nested"));
+            Press(window, PhysicalKey.Enter);
+            await Until(() => HasText(Control<ListBox>(window, "EntryList"), "report.csv"),
+                "The nested folder did not open.");
+            Capture(window, "nested-folder-navigation");
+            Press(window, PhysicalKey.Backspace);
+            await Until(() => HasText(Control<ListBox>(window, "EntryList"), "notes.txt"),
+                "The nested folder did not return to its parent.");
             Press(window, PhysicalKey.Backspace);
             await Until(() => !Control<Button>(window, "UpButton").IsEffectivelyEnabled, "Backspace did not return to the root.");
             Assert.NotNull(Row(window, "readme.txt"));
@@ -171,8 +184,10 @@ public sealed class ArchiveWindowTests
         });
     }
 
-    [AvaloniaFact]
-    public async Task PasswordFailureCanBeRetriedInTheSameWindow()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PasswordFailureCanBeRetriedInTheSameWindow(bool dark)
     {
         using var fixture = new ArchiveFixture();
         var service = new TestArchiveService
@@ -183,14 +198,18 @@ public sealed class ArchiveWindowTests
         };
         await InWindow(service, async window =>
         {
+            SetTheme(window, dark);
             await window.OpenArchiveAsync(fixture.ArchivePath);
             Assert.True(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
+            await Until(() => Control<TextBox>(window, "PasswordBox").IsFocused,
+                "The password field did not receive keyboard focus.");
+            Capture(window, dark ? "password-dark" : "password");
             Type(window, "PasswordBox", "wrong test password");
             Click(window, "PasswordSubmitButton");
             await Until(() => service.OpenCalls.Count == 2, "The password was not submitted.");
             Assert.True(Control<Control>(window, "PasswordPanel").IsEffectivelyVisible);
             Assert.Contains("error", Control<TextBlock>(window, "StatusText").Classes);
-            Capture(window, "password-error");
+            Capture(window, dark ? "password-error-dark" : "password-error");
 
             Type(window, "PasswordBox", "correct test password");
             Click(window, "PasswordSubmitButton");
@@ -504,6 +523,97 @@ public sealed class ArchiveWindowTests
             Assert.Single(Control<ListBox>(window, "EntryList").Items);
             Capture(window, "small-window");
         });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task UnicodeSelectionAndKeyboardFocusRemainUsableAcrossThemesAndSizes(bool dark, bool small)
+    {
+        using var fixture = new ArchiveFixture();
+        using (var archive = ZipFile.Open(fixture.ArchivePath, ZipArchiveMode.Update))
+        {
+            foreach (var name in new[] { "résumé.txt", "数据.csv", "release-notes.txt", "manifest.json" })
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                writer.Write(name == "manifest.json" ? "{}" : "A small archive entry for visual and keyboard checks.");
+            }
+        }
+        await InWindow(new ArchiveService(), async window =>
+        {
+            SetTheme(window, dark);
+            if (small)
+            {
+                window.Width = 480;
+                window.Height = 380;
+            }
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.True(Control<ListBox>(window, "EntryList").Items.Count >= 5);
+            Click(window, Row(window, "résumé.txt"));
+            Press(window, PhysicalKey.ArrowUp);
+            Press(window, PhysicalKey.ArrowDown);
+            Assert.Equal("résumé.txt", Assert.IsType<EntryRow>(Control<ListBox>(window, "EntryList").SelectedItem).Name);
+            FocusByTab(window, Control<ListBox>(window, "EntryList"));
+            Assert.True(Control<ListBox>(window, "EntryList").IsKeyboardFocusWithin);
+            Assert.True(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            var name = $"browser-{(dark ? "dark" : "light")}-{(small ? "small" : "normal")}";
+            Capture(window, name + "-selection");
+            FocusByTab(window, Control<Button>(window, "OpenButton"));
+            Capture(window, name + "-toolbar-focus");
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task FileDragShowsAnAffordanceAndLeavingOrDraggingTextClearsIt()
+    {
+        await InWindow(new TestArchiveService(), window =>
+        {
+            var files = new DataTransfer();
+            var item = new DataTransferItem();
+            // Drag-over only consumes the advertised format; payload resolution belongs to Drop.
+            item.Set(DataFormat.File, () => null);
+            files.Add(item);
+            var position = new Point(window.ClientSize.Width / 2, window.ClientSize.Height / 2);
+            var over = new DragEventArgs(DragDrop.DragOverEvent, files, window, position, KeyModifiers.None);
+            window.RaiseEvent(over);
+            Assert.Equal(DragDropEffects.Copy, over.DragEffects);
+            Assert.True(Control<Control>(window, "DropOverlay").IsEffectivelyVisible);
+            Capture(window, "file-drag-over");
+
+            window.RaiseEvent(new DragEventArgs(DragDrop.DragLeaveEvent, files, window, position, KeyModifiers.None));
+            Assert.False(Control<Control>(window, "DropOverlay").IsEffectivelyVisible);
+            var text = new DataTransfer();
+            text.Add(DataTransferItem.CreateText("This is text, not an archive file."));
+            var invalid = new DragEventArgs(DragDrop.DragOverEvent, text, window, position, KeyModifiers.None);
+            window.RaiseEvent(invalid);
+            Assert.Equal(DragDropEffects.None, invalid.DragEffects);
+            Assert.False(Control<Control>(window, "DropOverlay").IsEffectivelyVisible);
+            return Task.CompletedTask;
+        });
+    }
+
+    private static void FocusByTab(Window window, Control target)
+    {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            Press(window, PhysicalKey.Tab);
+            Dispatcher.UIThread.RunJobs();
+            if (target.IsKeyboardFocusWithin)
+                return;
+        }
+        Assert.Fail($"Tab navigation did not reach {target.Name}.");
+    }
+
+    private static void SetTheme(Window window, bool dark)
+    {
+        var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.RequestedThemeVariant = theme;
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(theme, window.ActualThemeVariant);
     }
 
     private static async Task InWindow(IArchiveService service, Func<MainWindow, Task> run)

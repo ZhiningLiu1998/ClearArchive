@@ -65,7 +65,7 @@ pwsh -File scripts/test.ps1
 pwsh -File scripts/publish-windows.ps1
 ```
 
-The package is written to `artifacts/packages/ClearArchive-0.1.0-win-x64.zip`. To run the app
+The package is written to `artifacts/packages/ClearArchive-0.1.1-win-x64.zip`. To run the app
 during development, use `dotnet run --project src/ClearArchive.App`.
 
 ## License

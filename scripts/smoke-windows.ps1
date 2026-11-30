@@ -30,13 +30,21 @@ public static class SmokeWindow {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendSettingChange(
+        IntPtr window, uint message, IntPtr wParam, string text, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(
         IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     public static Task InvokeAsync(AutomationElement element) {
         return Task.Run(() => {
             ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         });
+    }
+    public static void NotifyThemeChanged() {
+        IntPtr result;
+        SendSettingChange(new IntPtr(0xffff), 0x001a, IntPtr.Zero, "ImmersiveColorSet", 0x0002, 2000, out result);
     }
 }
 '@
@@ -144,6 +152,7 @@ $script:automation = $null
 $script:dialog = $null
 $script:explorer = $null
 $script:explorerCreated = $false
+$script:themeSnapshot = $null
 $failed = $false
 
 function Wait-For {
@@ -199,6 +208,78 @@ function Get-EntryCount {
         [Windows.Automation.AutomationElement]::ControlTypeProperty,
         [Windows.Automation.ControlType]::ListItem)
     $list.FindAll([Windows.Automation.TreeScope]::Descendants, $condition).Count
+}
+
+function Set-ReviewTheme {
+    param([bool] $Dark)
+    # Personal desktops keep their current preference. Theme changes are restricted to disposable CI.
+    if ($env:GITHUB_ACTIONS -ne 'true') { return $false }
+    $path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+    if ($null -eq $script:themeSnapshot) {
+        $keyExisted = Test-Path -LiteralPath $path
+        $value = if ($keyExisted) { (Get-Item -LiteralPath $path).GetValue('AppsUseLightTheme', $null) } else { $null }
+        $script:themeSnapshot = [ordered]@{
+            keyExisted = $keyExisted
+            valueExisted = $null -ne $value
+            value = $value
+        }
+        $report.theme = [ordered]@{ original = $script:themeSnapshot; restored = $false }
+    }
+    if (!(Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
+    New-ItemProperty -LiteralPath $path -Name 'AppsUseLightTheme' -PropertyType DWord `
+        -Value $(if ($Dark) { 0 } else { 1 }) -Force | Out-Null
+    [SmokeWindow]::NotifyThemeChanged()
+    $report.theme.current = if ($Dark) { 'dark' } else { 'light' }
+    return $true
+}
+
+function Restore-ReviewTheme {
+    if ($null -eq $script:themeSnapshot) { return }
+    $path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+    if ($script:themeSnapshot.valueExisted) {
+        New-ItemProperty -LiteralPath $path -Name 'AppsUseLightTheme' -PropertyType DWord `
+            -Value $script:themeSnapshot.value -Force | Out-Null
+    }
+    else {
+        Remove-ItemProperty -LiteralPath $path -Name 'AppsUseLightTheme'
+        $key = Get-Item -LiteralPath $path
+        if (!$script:themeSnapshot.keyExisted -and $key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0) {
+            Remove-Item -LiteralPath $path
+        }
+    }
+    [SmokeWindow]::NotifyThemeChanged()
+    $report.theme.restored = $true
+}
+
+function Select-ReviewEntry {
+    param([string] $SelectedName, [string] $HoveredName, [string] $Screenshot)
+    $list = Get-Control 'EntryList'
+    $condition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [Windows.Automation.ControlType]::ListItem)
+    $items = $list.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
+    $selected = $null
+    $hovered = $null
+    foreach ($item in $items) {
+        foreach ($name in @($SelectedName, $HoveredName)) {
+            $nameCondition = [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::NameProperty, $name)
+            if ($item.Current.Name -eq $name -or
+                $null -ne $item.FindFirst([Windows.Automation.TreeScope]::Descendants, $nameCondition)) {
+                if ($name -eq $SelectedName) { $selected = $item } else { $hovered = $item }
+            }
+        }
+    }
+    if (!$selected -or !$hovered) { throw 'The Unicode review entries are not present in the native list.' }
+    $pattern = [Windows.Automation.SelectionItemPattern]$selected.GetCurrentPattern(
+        [Windows.Automation.SelectionItemPattern]::Pattern)
+    $pattern.Select()
+    Get-ReadyControl 'ExtractSelectedButton' | Out-Null
+    $bounds = $hovered.Current.BoundingRectangle
+    [SmokeWindow]::SetForegroundWindow($script:application.MainWindowHandle) | Out-Null
+    [SmokeWindow]::SetCursorPos([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2)) | Out-Null
+    Save-Window $Screenshot
+    Record-Check "Native list exposes selected Chinese and hovered accented entries: $Screenshot"
 }
 
 function Save-Window {
@@ -440,10 +521,14 @@ try {
     $utf8 = [Text.UTF8Encoding]::new($false)
     $accent = [char]0x00E9
     $unicodeName = "r${accent}sum${accent}.txt"
+    $chineseName = "$([char]0x6570)$([char]0x636e).csv"
     $expectedFiles = [ordered]@{
         'readme.txt' = "Archive smoke test`n"
         'documents/notes.txt' = "Actual packaged extraction`n"
         $unicodeName = "Unicode filename and content: caf${accent}`n"
+        $chineseName = "name,value`nexample,42`n"
+        'manifest.json' = "{`"format`":`"review fixture`"}`n"
+        'release-notes.txt' = "A small archive used to inspect real Windows font rendering.`n"
     }
     foreach ($entry in $expectedFiles.GetEnumerator()) {
         [IO.File]::WriteAllText((Join-Path $fixture $entry.Key), $entry.Value, $utf8)
@@ -453,8 +538,10 @@ try {
     $output = Join-Path $work "Extracted files caf${accent}"
     New-Item -ItemType Directory -Path $output | Out-Null
 
+    $reviewThemes = Set-ReviewTheme -Dark $false
     Start-Application 'empty'
-    if ((Get-Control 'ExtractAllButton').Current.IsEnabled) { throw 'Extraction must be disabled before opening an archive.' }
+    $emptyExtract = Get-Control 'ExtractAllButton'
+    if ($emptyExtract -and $emptyExtract.Current.IsEnabled) { throw 'Extraction must be disabled before opening an archive.' }
     Save-Window '01-empty'
     Record-Check 'Empty window exposes Open and disables extraction'
     Close-Application
@@ -471,6 +558,7 @@ try {
     Get-ReadyControl 'ExtractAllButton' | Out-Null
     Wait-For { (Get-EntryCount) -gt 0 } 'archive entries selected through the native file picker'
     Save-Window '04-native-archive'
+    Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '04b-native-selection-light'
     Record-Check 'Open selected the fixture ZIP through the native Windows file picker'
 
     Set-Text 'SearchBox' 'no-such-file-in-fixture'
@@ -525,6 +613,17 @@ try {
     [SmokeWindow]::SetWindowPos($script:application.MainWindowHandle, [IntPtr]::Zero, 60, 60, 880, 620, 0) | Out-Null
     Save-Window '10-small-window'
     Close-Application
+    if ($reviewThemes) {
+        Set-ReviewTheme -Dark $true | Out-Null
+        Start-Application 'dark-empty'
+        Save-Window '11-empty-dark'
+        Close-Application
+        Start-Application 'dark-archive' $archive
+        Get-ReadyControl 'ExtractAllButton' | Out-Null
+        Wait-For { (Get-EntryCount) -ge 5 } 'dark archive entries'
+        Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '12-native-selection-dark'
+        Close-Application
+    }
     $report.status = 'passed'
 }
 catch {
@@ -576,6 +675,12 @@ finally {
                 $script:automation = $null
             }
         }
+    }
+    try { Restore-ReviewTheme }
+    catch {
+        $failed = $true
+        $report.status = 'failed'
+        $report.themeCleanupError = $_.Exception.Message
     }
     $report.finishedUtc = [DateTimeOffset]::UtcNow.ToString('o')
     $report.exitCode = if ($failed) { 1 } else { 0 }
