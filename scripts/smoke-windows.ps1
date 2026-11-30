@@ -646,6 +646,7 @@ catch {
     $failed = $true
     $report.status = 'failed'
     $report.error = $_.Exception.Message
+    $report.errorLocation = $_.ScriptStackTrace
     if ($script:application -and !$script:application.HasExited) {
         try { Save-Window 'failure' } catch { Write-Warning $_.Exception.Message }
         try { Save-AutomationTree } catch { Write-Warning $_.Exception.Message }

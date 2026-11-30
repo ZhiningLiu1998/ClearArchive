@@ -2,12 +2,15 @@ Set-StrictMode -Version Latest
 
 function Invoke-ArchiveBackdropComparison {
     param([string] $ArchiveBackdropLabel)
+    Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName `
+        -Screenshot "glass-$ArchiveBackdropLabel-selection"
     $entryCountBefore = Get-EntryCount
     $destinationBefore = (Get-Control 'DestinationBox').GetCurrentPattern(
         [Windows.Automation.ValuePattern]::Pattern).Current.Value
-    $selectionBefore = @((Get-Control 'EntryList').GetCurrentPattern(
-        [Windows.Automation.SelectionPattern]::Pattern).GetCurrentSelection() |
-        ForEach-Object { $_.Current.Name })
+    $selectionBefore = @(Get-SelectedArchiveEntries)
+    if ($selectionBefore.Count -ne 1 -or $selectionBefore[0] -ne $chineseName) {
+        throw 'The Chinese fixture entry was not selected before the backdrop check.'
+    }
     $backdropEvidence = Join-Path $EvidenceDirectory "backdrop-$ArchiveBackdropLabel"
     Invoke-BackdropComparison -ApplicationProcess $script:application -EvidenceDirectory $backdropEvidence `
         -SetPreference { param($enabled) Set-BackdropToggle $script:automation $enabled } `
@@ -18,9 +21,7 @@ function Invoke-ArchiveBackdropComparison {
     if ($observed.status -ne 'passed') {
         throw 'This desktop cannot verify native frosted glass; see backdrop.json for its fallback evidence.'
     }
-    $selectionAfter = @((Get-Control 'EntryList').GetCurrentPattern(
-        [Windows.Automation.SelectionPattern]::Pattern).GetCurrentSelection() |
-        ForEach-Object { $_.Current.Name })
+    $selectionAfter = @(Get-SelectedArchiveEntries)
     $destinationAfter = (Get-Control 'DestinationBox').GetCurrentPattern(
         [Windows.Automation.ValuePattern]::Pattern).Current.Value
     if ((Get-EntryCount) -ne $entryCountBefore -or $destinationAfter -ne $destinationBefore -or
@@ -28,6 +29,17 @@ function Invoke-ArchiveBackdropComparison {
         throw 'Switching appearance changed the archive, selection or destination.'
     }
     Record-Check "Native backdrop verified in $ArchiveBackdropLabel; archive, selection and destination retained"
+}
+
+function Get-SelectedArchiveEntries {
+    $list = Get-Control 'EntryList'
+    $condition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [Windows.Automation.ControlType]::ListItem)
+    foreach ($item in $list.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)) {
+        $selection = $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
+        if ($selection.Current.IsSelected) { $item.Current.Name }
+    }
 }
 
 function Invoke-ArchiveBackdropPersistence {
