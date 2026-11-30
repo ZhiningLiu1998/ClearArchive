@@ -28,6 +28,9 @@
       <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
       <Setter Property="FontSize" Value="12" />
     </Style>
+    <Style Selector="Button.header:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
     <Style Selector="Button.header.number">
       <Setter Property="HorizontalContentAlignment" Value="Right" />
     </Style>

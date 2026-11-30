@@ -318,6 +318,30 @@ public sealed class ArchiveWindowTests
     }
 
     [AvaloniaFact]
+    public async Task EmptyZipExtractionReportsNoFilesWithoutOfferingAMissingOutputFolder()
+    {
+        using var fixture = new ArchiveFixture();
+        using (var archive = ZipFile.Open(fixture.ArchivePath, ZipArchiveMode.Update))
+            foreach (var entry in archive.Entries.ToArray())
+                entry.Delete();
+
+        await InWindow(new ArchiveService(), async window =>
+        {
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Assert.Empty(Control<ListBox>(window, "EntryList").Items);
+            Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
+            Type(window, "DestinationBox", fixture.Destination);
+            Click(window, "ExtractAllButton");
+            await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Empty ZIP extraction did not finish.");
+            Assert.Equal("No files to extract.", Control<TextBlock>(window, "StatusText").Text);
+            Assert.False(Directory.Exists(fixture.Destination));
+            Assert.False(Control<Button>(window, "OpenFolderButton").IsEffectivelyVisible);
+            Assert.True(Control<Button>(window, "ExtractAllButton").IsEffectivelyEnabled);
+            Capture(window, "empty-archive");
+        });
+    }
+
+    [AvaloniaFact]
     public async Task RealZipExtractionSkipsExistingFilesUntilOverwriteIsChosen()
     {
         using var fixture = new ArchiveFixture();
@@ -398,7 +422,7 @@ public sealed class ArchiveWindowTests
             Click(window, "ExtractSelectedButton");
             await Until(() => Control<TextBlock>(window, "StatusText").Classes.Contains("success"), "Selected extraction did not complete.");
             var output = Assert.Single(Directory.EnumerateFiles(fixture.Destination, "*", SearchOption.AllDirectories));
-            Assert.Equal(Path.Combine(fixture.Destination, "documents/nested/日本語.txt"), output);
+            Assert.Equal(Path.Combine(fixture.Destination, "documents", "nested", "日本語.txt"), output);
             Assert.Equal(fixture.Files["documents/nested/日本語.txt"], await File.ReadAllTextAsync(output));
         });
     }

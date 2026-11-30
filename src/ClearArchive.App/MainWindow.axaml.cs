@@ -24,7 +24,6 @@ public partial class MainWindow : Window
     private readonly IArchiveService _service;
     private readonly Dictionary<SortColumn, PathIcon> _sortIcons;
     private ArchiveContents? _contents;
-    private ArchiveNode? _root;
     private ArchiveNode? _folder;
     private string? _password;
     private Func<string, Task>? _passwordRetry;
@@ -188,7 +187,6 @@ public partial class MainWindow : Window
     private void ShowArchive(ArchiveContents contents, ArchiveNode root, string? password)
     {
         _contents = contents;
-        _root = root;
         _password = password;
         HidePasswordPrompt();
         Title = $"{Path.GetFileName(contents.Path)} - ClearArchive";
@@ -202,7 +200,6 @@ public partial class MainWindow : Window
     private void CloseArchive()
     {
         _contents = null;
-        _root = null;
         _folder = null;
         _password = null;
         _outputFolder = null;
