@@ -147,6 +147,8 @@ $report = [ordered]@{
     checks = [Collections.Generic.List[object]]::new()
     processes = [Collections.Generic.List[object]]::new()
     nativeDialogs = [Collections.Generic.List[object]]::new()
+    backdropStatus = 'not-run'
+    backdropChecks = [Collections.Generic.List[object]]::new()
 }
 $script:application = $null
 $script:automation = $null

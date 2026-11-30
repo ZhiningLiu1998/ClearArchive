@@ -18,9 +18,18 @@ function Invoke-ArchiveBackdropComparison {
         -CanEnable { Test-BackdropAvailable $script:automation } `
         -CaptureWindow { param($name) Save-Window "$ArchiveBackdropLabel-$name" }
     $observed = Get-Content (Join-Path $backdropEvidence 'backdrop.json') -Raw | ConvertFrom-Json
-    if ($observed.status -ne 'passed') {
-        throw 'This desktop cannot verify native frosted glass; see backdrop.json for its fallback evidence.'
+    if ($observed.status -ne 'passed' -and
+        ($observed.status -ne 'unsupported' -or -not $observed.fallbackVerified)) {
+        throw 'Neither a native backdrop nor a verified opaque fallback was observed.'
     }
+    $report.backdropChecks.Add(@{
+        theme = $ArchiveBackdropLabel
+        status = $observed.status
+        nativeBackdropObserved = $observed.nativeBackdropObserved
+        fallbackVerified = $observed.fallbackVerified
+        evidence = "backdrop-$ArchiveBackdropLabel/backdrop.json"
+    })
+    if ($report.backdropStatus -ne 'unsupported') { $report.backdropStatus = $observed.status }
     $selectionAfter = @(Get-SelectedArchiveEntries)
     $destinationAfter = (Get-Control 'DestinationBox').GetCurrentPattern(
         [Windows.Automation.ValuePattern]::Pattern).Current.Value
@@ -28,7 +37,11 @@ function Invoke-ArchiveBackdropComparison {
         ($selectionBefore -join "`n") -ne ($selectionAfter -join "`n")) {
         throw 'Switching appearance changed the archive, selection or destination.'
     }
-    Record-Check "Native backdrop verified in $ArchiveBackdropLabel; archive, selection and destination retained"
+    if ($observed.status -eq 'passed') {
+        Record-Check "Native backdrop verified in $ArchiveBackdropLabel; archive, selection and destination retained"
+    } else {
+        Record-Check "Opaque fallback verified in $ArchiveBackdropLabel; archive, selection and destination retained; native blur unverified"
+    }
 }
 
 function Get-SelectedArchiveEntries {
@@ -44,22 +57,46 @@ function Get-SelectedArchiveEntries {
 
 function Invoke-ArchiveBackdropPersistence {
     Start-Application 'glass-preference' $archive
-    Set-BackdropToggle $script:automation $false
-    Close-Application
-    Start-Application 'glass-saved-off' $archive
-    if (Get-BackdropToggleState $script:automation) { throw 'The saved off preference was lost at startup.' }
-    Set-BackdropToggle $script:automation $true
-    Close-Application
-    Start-Application 'glass-saved-on' $archive
-    if (-not (Get-BackdropToggleState $script:automation)) { throw 'The saved on preference was lost at startup.' }
-    $report.backdropSystemPolicy = Test-BackdropTransparencyPreference -ApplicationProcess $script:application `
-        -AutomationRoot $script:automation -CaptureWindow { param($name) Save-Window $name }
+    $available = Test-BackdropAvailable $script:automation
+    if ($available) {
+        Set-BackdropToggle $script:automation $false
+        Close-Application
+        Start-Application 'glass-saved-off' $archive
+        if (Get-BackdropToggleState $script:automation) { throw 'The saved off preference was lost at startup.' }
+        Set-BackdropToggle $script:automation $true
+        Close-Application
+        Start-Application 'glass-saved-on' $archive
+        if (-not (Get-BackdropToggleState $script:automation)) { throw 'The saved on preference was lost at startup.' }
+        $report.backdropSystemPolicy = Test-BackdropTransparencyPreference -ApplicationProcess $script:application `
+            -AutomationRoot $script:automation -CaptureWindow { param($name) Save-Window $name }
+    } else {
+        Close-Application
+        $report.fallbackPreferences = @()
+        foreach ($preferred in @($false, $true)) {
+            Write-BackdropPreferenceFixture -Snapshot $backdropSettingsSnapshot -Preferred $preferred
+            Start-Application "fallback-saved-$preferred" $archive
+            Get-ReadyControl 'ExtractAllButton' | Out-Null
+            if (Test-BackdropAvailable $script:automation) { throw 'The unsupported backdrop became available after a restart.' }
+            $saved = Get-Content -LiteralPath $backdropSettingsSnapshot.path -Raw | ConvertFrom-Json
+            if ($saved.frostedGlass -ne $preferred) { throw 'An unavailable backdrop changed the saved choice.' }
+            $report.fallbackPreferences += @{ savedPreference = $preferred; retained = $true }
+            Save-Window "fallback-saved-$preferred"
+            Close-Application
+        }
+        Start-Application 'fallback-resize' $archive
+        Get-ReadyControl 'ExtractAllButton' | Out-Null
+        $report.backdropSystemPolicy = @{
+            status = 'not-verified'
+            reason = 'Native blur and its on/off performance remain unverified on this desktop.'
+        }
+    }
     Initialize-BackdropValidation
     try {
         [ClearBackdropFixture]::StartBehind($script:application.MainWindowHandle)
         $resizeSamples = @()
-        foreach ($enabled in @($false, $true)) {
-            Set-BackdropToggle $script:automation $enabled
+        $resizeModes = if ($available) { @($false, $true) } else { @($false) }
+        foreach ($enabled in $resizeModes) {
+            if ($available) { Set-BackdropToggle $script:automation $enabled }
             $script:application.Refresh()
             $cpuBefore = $script:application.TotalProcessorTime.TotalMilliseconds
             $resizeTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -94,11 +131,12 @@ function Invoke-ArchiveBackdropPersistence {
         [ClearBackdropFixture]::Stop()
     }
     Close-Application
-    Record-Check 'Both appearance preferences survived a process restart; native resizing remained responsive'
-    Invoke-ArchiveBackdropScrolling
+    Record-Check 'Both saved appearance choices survived process restarts; native resizing remained responsive'
+    Invoke-ArchiveBackdropScrolling -BackdropAvailable $available
 }
 
 function Invoke-ArchiveBackdropScrolling {
+    param([bool] $BackdropAvailable)
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $scrollArchive = Join-Path $work 'scrolling-fixture.zip'
     $zip = [IO.Compression.ZipFile]::Open($scrollArchive, [IO.Compression.ZipArchiveMode]::Create)
@@ -117,8 +155,9 @@ function Invoke-ArchiveBackdropScrolling {
     $scrollSamples = @()
     try {
         [ClearBackdropFixture]::StartBehind($script:application.MainWindowHandle)
-        foreach ($enabled in @($false, $true, $true, $false)) {
-            Set-BackdropToggle $script:automation $enabled
+        $scrollModes = if ($BackdropAvailable) { @($false, $true, $true, $false) } else { @($false) }
+        foreach ($enabled in $scrollModes) {
+            if ($BackdropAvailable) { Set-BackdropToggle $script:automation $enabled }
             [ClearBackdropFixture]::ScrollWheel($script:application.MainWindowHandle, $pointerX, $pointerY, 120000)
             Start-Sleep -Milliseconds 300
             $firstBefore = Get-FirstVisibleArchiveEntry
@@ -155,7 +194,11 @@ function Invoke-ArchiveBackdropScrolling {
         [ClearBackdropFixture]::Stop()
     }
     Close-Application
-    Record-Check 'The 1000-entry archive remained responsive during scrolling with frost on and off'
+    if ($BackdropAvailable) {
+        Record-Check 'The 1000-entry archive remained responsive during scrolling with frost on and off'
+    } else {
+        Record-Check 'The 1000-entry archive remained responsive during scrolling with opaque fallback'
+    }
 }
 
 function Get-FirstVisibleArchiveEntry {

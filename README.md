@@ -19,11 +19,15 @@ look through its folders, and extract everything or only the files you select.
 - Extraction shows progress and can be canceled. Files finished before canceling are kept; the
   unfinished file is removed.
 - After extracting, **Open folder** shows the destination in File Explorer.
-- Light and dark themes follow Windows. On Windows 11 the toolbar and footer use a frosted-glass
-  backdrop that shows the windows behind it; the file list stays solid. The **Frosted glass**
-  button at the right of the toolbar turns it off and the choice is remembered. It also stays off
-  with high contrast, with transparency effects turned off, with energy saver on and in remote
-  sessions.
+- Light and dark themes follow Windows.
+- On Windows 11 with a hardware graphics adapter, the toolbar and footer can show a frosted-glass
+  view of the windows behind; the file list stays solid. The **Frosted glass** button at the right
+  of the toolbar turns it off, and the choice is remembered. On Windows 10, with only a software
+  adapter (such as the Microsoft Basic Render Driver), or when the adapter cannot be read, the
+  window stays solid and the button is hidden; the saved choice is kept. High contrast,
+  transparency effects turned off, energy saver and remote sessions also keep it off. So far only
+  the solid fallback has been checked, on a Windows virtual machine; the frosted effect and its
+  performance on real hardware are not verified yet.
 - No telemetry, no account.
 
 ## Supported formats
