@@ -622,6 +622,14 @@ try {
         Get-ReadyControl 'ExtractAllButton' | Out-Null
         Wait-For { (Get-EntryCount) -ge 5 } 'dark archive entries'
         Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '12-native-selection-dark'
+        $report.theme.liveProcessId = $script:application.Id
+        Set-ReviewTheme -Dark $false | Out-Null
+        Save-Window '13-live-theme-light'
+        Set-ReviewTheme -Dark $true | Out-Null
+        Save-Window '14-live-theme-dark'
+        Get-ReadyControl 'ExtractAllButton' | Out-Null
+        if ((Get-EntryCount) -lt 5) { throw 'The archive list was lost during a live theme change.' }
+        Record-Check 'The same running application retains its archive through light and dark theme changes; native frames captured for visual review'
         Close-Application
     }
     $report.status = 'passed'

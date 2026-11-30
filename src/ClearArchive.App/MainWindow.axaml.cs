@@ -89,8 +89,8 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropOverlay.IsVisible = false);
         AddHandler(DragDrop.DropEvent, OnDrop);
-        Opened += (_, _) => TitleBarTheme.Apply(this);
-        ActualThemeVariantChanged += (_, _) => TitleBarTheme.Apply(this);
+        TitleBarTheme.Apply(this);
+        ActualThemeVariantChanged += (_, _) => TitleBarTheme.Apply(this, redraw: true);
 
         UpdateSortIcons();
         UpdateCommands();
