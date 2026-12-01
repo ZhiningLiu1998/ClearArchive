@@ -316,6 +316,37 @@ function Save-RoundedControls {
     [SmokeWindow]::SetCursorPos([int]$headerBounds.X, [int]$headerBounds.Y) | Out-Null
 }
 
+function Test-ArchiveScrollbarInput {
+    $scrollCondition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [Windows.Automation.ControlType]::ScrollBar)
+    foreach ($size in @(
+        @{ name = 'normal'; width = 900; height = 600 },
+        @{ name = 'small'; width = 480; height = 380 }
+    )) {
+        [SmokeWindow]::SetWindowPos($script:application.MainWindowHandle, [IntPtr]::Zero,
+            40, 40, $size.width, $size.height, 0) | Out-Null
+        Start-Sleep -Milliseconds 250
+        $script:reviewScrollbar = $null
+        Wait-For {
+            $list = Get-Control 'EntryList'
+            $bars = @($list.FindAll([Windows.Automation.TreeScope]::Descendants, $scrollCondition) |
+                Where-Object {
+                    -not $_.Current.IsOffscreen -and
+                    $_.Current.BoundingRectangle.Height -gt $_.Current.BoundingRectangle.Width
+                })
+            if ($bars.Count -ne 1) { return $false }
+            $script:reviewScrollbar = $bars[0]
+            return $true
+        } 'the archive vertical scrollbar'
+        Save-Window "scrollbar-$($size.name)"
+        Test-NativeScrollbarInput -ApplicationProcess $script:application `
+            -Scrollbar $script:reviewScrollbar -EvidenceDirectory $EvidenceDirectory `
+            -Name "scrollbar-$($size.name)-input" | Out-Null
+    }
+    Record-Check 'At normal and minimum window sizes the full scrollbar takes input and a real edge click scrolls without resizing the window'
+}
+
 function Save-Window {
     param([string] $Name, [IntPtr] $WindowHandle = [IntPtr]::Zero)
     if ($WindowHandle -eq [IntPtr]::Zero) { $WindowHandle = $script:application.MainWindowHandle }
@@ -506,11 +537,15 @@ function Start-Application {
 }
 
 function Close-Application {
-    param([switch] $MaximizedCorner)
+    param(
+        [switch] $MaximizedCorner,
+        [ValidateSet('ClickEdge', 'EdgeToCenter', 'CenterToEdge')][string] $Gesture = 'ClickEdge'
+    )
     if (!$script:application) { return }
     if (!$script:application.HasExited) {
         $report.processes[$report.processes.Count - 1].closeInput =
-            Close-NativeAppWindow $script:application -MaximizedCorner:$MaximizedCorner
+            Close-NativeAppWindow $script:application -MaximizedCorner:$MaximizedCorner `
+                -Gesture $Gesture -EvidenceDirectory $EvidenceDirectory
     }
     if (!$script:application.WaitForExit(10000)) { throw 'Application did not exit cleanly within 10 seconds.' }
     $script:application.WaitForExit()
@@ -609,7 +644,7 @@ try {
     Wait-For { (Get-EntryCount) -gt 0 } 'archive entries'
     Save-Window '02-archive'
     Record-Check 'Packaged application opened a ZIP passed on the command line'
-    Close-Application
+    Close-Application -Gesture EdgeToCenter
 
     Start-Application 'native'
     Select-NativePath -ButtonId 'OpenButton' -Path $archive -Screenshot '03-open-dialog'
@@ -672,7 +707,7 @@ try {
 
     [SmokeWindow]::SetWindowPos($script:application.MainWindowHandle, [IntPtr]::Zero, 60, 60, 880, 620, 0) | Out-Null
     Save-Window '10-small-window'
-    Close-Application
+    Close-Application -Gesture CenterToEdge
     if ($reviewThemes) {
         Set-ReviewTheme -Dark $true | Out-Null
         Start-Application 'dark-empty'

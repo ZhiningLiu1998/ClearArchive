@@ -202,6 +202,7 @@ function Invoke-ArchiveBackdropScrolling {
         }
         $report.backdropScrolling = $scrollSamples
         Save-Window 'glass-scrolling'
+        Test-ArchiveScrollbarInput
     } finally {
         [ClearBackdropFixture]::Stop()
     }
