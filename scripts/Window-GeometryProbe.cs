@@ -94,6 +94,8 @@ public static class ClearWindowGeometryProbe
         public uint ThreadId, Flags;
         public long Active, Focus, MenuOwner, Foreground;
         public string MenuOwnerClass, ForegroundClass;
+        public bool PopupVisible;
+        public long[] PopupWindows;
     }
 
     public sealed class CornerRow
@@ -161,6 +163,8 @@ public static class ClearWindowGeometryProbe
     private delegate bool EnumWindowCallback(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowCallback callback, IntPtr parameter);
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint threadId, EnumWindowCallback callback, IntPtr parameter);
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")]
@@ -405,19 +409,32 @@ public static class ClearWindowGeometryProbe
         var foregroundClass = new System.Text.StringBuilder(128);
         if (info.MenuOwner != IntPtr.Zero) GetClassName(info.MenuOwner, ownerClass, ownerClass.Capacity);
         if (foreground != IntPtr.Zero) GetClassName(foreground, foregroundClass, foregroundClass.Capacity);
+        var popups = new List<long>();
+        if (!EnumThreadWindows(threadId, (candidate, parameter) =>
+        {
+            if (IsWindowVisible(candidate))
+            {
+                var name = new System.Text.StringBuilder(128);
+                GetClassName(candidate, name, name.Capacity);
+                if (name.ToString() == "#32768") popups.Add(candidate.ToInt64());
+            }
+            return true;
+        }, IntPtr.Zero))
+            throw new InvalidOperationException("Cannot inspect the native menu popup windows.");
         return new MenuObservation
         {
             ThreadId = threadId, Flags = info.Flags,
             Active = info.Active.ToInt64(), Focus = info.Focus.ToInt64(),
             MenuOwner = info.MenuOwner.ToInt64(), Foreground = foreground.ToInt64(),
-            MenuOwnerClass = ownerClass.ToString(), ForegroundClass = foregroundClass.ToString()
+            MenuOwnerClass = ownerClass.ToString(), ForegroundClass = foregroundClass.ToString(),
+            PopupVisible = popups.Count != 0, PopupWindows = popups.ToArray()
         };
     }
 
     public static bool SystemMenuVisible(IntPtr window)
     {
         var state = ReadMenuState(window);
-        return (state.Flags & 8) != 0 && state.MenuOwner == window.ToInt64();
+        return (state.Flags & 8) != 0 && state.MenuOwner == window.ToInt64() && state.PopupVisible;
     }
 
     public static Rect WorkArea(IntPtr window)

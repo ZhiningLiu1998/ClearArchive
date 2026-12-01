@@ -336,6 +336,84 @@ function Test-NativeWindowDragging {
     return $dragReport
 }
 
+function Get-NativeSystemMenuEscapeReference {
+    param([string] $EvidenceDirectory)
+    $reference = $null
+    $handle = [IntPtr]::Zero
+    $record = [ordered]@{
+        status = 'running'
+        application = 'Windows Notepad with a native system menu'
+        processId = $null
+        exitCode = $null
+        states = [Collections.Generic.List[object]]::new()
+    }
+    try {
+        $reference = Start-Process -FilePath (Join-Path $env:WINDIR 'System32/notepad.exe') -PassThru
+        $null = $reference.Handle
+        $record.processId = $reference.Id
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            if ($reference.HasExited) { throw 'The native menu reference exited before creating its own window.' }
+            $reference.Refresh()
+            $handle = $reference.MainWindowHandle
+            if ($handle -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 100
+        } while ($timer.Elapsed.TotalSeconds -lt 10)
+        if ($handle -eq [IntPtr]::Zero) { throw 'The native menu reference did not create a window.' }
+        [ClearWindowGeometryProbe]::Activate($handle)
+        $before = [ClearWindowGeometryProbe]::ReadMenuState($handle)
+        $record['before'] = $before
+        if ($before.ForegroundClass -ne 'Notepad') {
+            throw "The native reference is not classic Notepad: $($before.ForegroundClass)."
+        }
+        [ClearWindowGeometryProbe]::KeyChord($handle, 0x12, 0x20)
+        $timer.Restart()
+        while (-not [ClearWindowGeometryProbe]::SystemMenuVisible($handle)) {
+            if ($timer.Elapsed.TotalSeconds -gt 3) { throw 'The native reference system menu did not open.' }
+            Start-Sleep -Milliseconds 100
+        }
+        Save-NativeWindowFrame $handle $EvidenceDirectory 'system-menu-reference-open'
+        foreach ($press in 1..2) {
+            [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
+            Start-Sleep -Milliseconds 250
+            $state = [ClearWindowGeometryProbe]::ReadMenuState($handle)
+            $record.states.Add($state)
+            Save-NativeWindowFrame $handle $EvidenceDirectory "system-menu-reference-escape-$press"
+            if ($state.PopupVisible) { throw 'Escape did not close the native reference menu popup.' }
+            if (($state.Flags -band 12) -eq 0) { break }
+        }
+        if (($record.states[$record.states.Count - 1].Flags -band 12) -ne 0) {
+            throw 'The native reference did not leave menu mode after two Escape presses.'
+        }
+        $record['escapePresses'] = $record.states.Count
+        $record.status = 'passed'
+    } catch {
+        $record.status = 'failed'
+        $record['error'] = $_.Exception.Message
+        throw
+    } finally {
+        if ($null -ne $reference) {
+            if (-not $reference.HasExited) {
+                $reference.CloseMainWindow() | Out-Null # The fixture has no edited document.
+                if (-not $reference.WaitForExit(5000)) {
+                    $record['forcedTermination'] = $true
+                    Stop-Process -Id $reference.Id -Force
+                    $reference.WaitForExit()
+                    $record.status = 'failed'
+                }
+            }
+            $record.exitCode = $reference.ExitCode
+            $reference.Dispose()
+        }
+        $record | ConvertTo-Json -Depth 6 |
+            Set-Content (Join-Path $EvidenceDirectory 'system-menu-reference.json') -Encoding utf8
+    }
+    if ($record.status -ne 'passed' -or $record.exitCode -ne 0) {
+        throw 'The native menu reference did not complete and exit cleanly.'
+    }
+    return $record
+}
+
 function Test-NativeWindowKeyboard {
     param(
         [Diagnostics.Process] $ApplicationProcess,
@@ -446,7 +524,20 @@ function Test-NativeWindowKeyboard {
         [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
         Wait-WindowVisualState $handle 'Normal'
         $focusTimer.Restart()
-        while (([ClearWindowGeometryProbe]::SystemMenuVisible($handle) -or
+        while ([ClearWindowGeometryProbe]::SystemMenuVisible($handle) -and $focusTimer.Elapsed.TotalSeconds -lt 3) {
+            Start-Sleep -Milliseconds 100
+        }
+        $firstEscape = [ClearWindowGeometryProbe]::ReadMenuState($handle)
+        $record['firstEscape'] = $firstEscape
+        Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu-first-escape'
+        if ($firstEscape.PopupVisible) { throw 'Escape did not close the system-menu popup.' }
+        $record['escapePresses'] = 1
+        if (($firstEscape.Flags -band 12) -ne 0) {
+            [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
+            $record.escapePresses = 2
+        }
+        $focusTimer.Restart()
+        while (((([ClearWindowGeometryProbe]::ReadMenuState($handle)).Flags -band 12) -ne 0 -or
                 -not $openButton.Current.HasKeyboardFocus) -and $focusTimer.Elapsed.TotalSeconds -lt 3) {
             Start-Sleep -Milliseconds 100
         }
@@ -481,6 +572,13 @@ function Test-NativeWindowKeyboard {
         }
         if (-not $record.focusAfterMenu.targetHasFocus -or ($record.focusAfterMenu.menu.Flags -band 12) -ne 0) {
             throw 'Dismissing the system menu did not preserve the Open button keyboard focus.'
+        }
+        if ($record.focusAfterMenu.reportedId -ne 'OpenButton') {
+            throw 'UI Automation did not report the Open button after leaving native menu mode.'
+        }
+        $record['nativeReference'] = Get-NativeSystemMenuEscapeReference $EvidenceDirectory
+        if ($record.escapePresses -ne $record.nativeReference.escapePresses) {
+            throw 'The application needs a different number of Escape presses from the native Windows system menu.'
         }
         $record.status = 'passed'
     } catch {
