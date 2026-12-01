@@ -22,6 +22,13 @@ function Invoke-ArchiveBackdropComparison {
         ($observed.status -ne 'unsupported' -or -not $observed.fallbackVerified)) {
         throw 'Neither a native backdrop nor a verified opaque fallback was observed.'
     }
+    if ($observed.status -eq 'unsupported') {
+        Assert-BackdropSwitchAbsent $script:automation
+        if ($ArchiveBackdropLabel -eq 'light') {
+            $report.opaqueSurface = Assert-BackdropOpaqueSurface -EvidenceDirectory $backdropEvidence `
+                -ExpectedColor '#F5F5F7' -Edge top -Dpi $observed.dpi
+        }
+    }
     $report.backdropChecks.Add(@{
         theme = $ArchiveBackdropLabel
         status = $observed.status

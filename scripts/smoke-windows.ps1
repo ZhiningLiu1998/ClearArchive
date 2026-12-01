@@ -516,6 +516,7 @@ function Save-AutomationTree {
 }
 
 . (Join-Path $PSScriptRoot 'Windows-BackdropChecks.ps1')
+. (Join-Path $PSScriptRoot 'Windows-BackdropState.ps1')
 . (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
 . (Join-Path $PSScriptRoot 'Windows-BackdropReference.ps1')
 $backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'ClearArchive' } else { $null }
@@ -642,7 +643,15 @@ try {
         Record-Check 'The same running application retains its archive through light and dark theme changes; native frames captured for visual review'
         Close-Application
     }
-    if ($CheckBackdrop) { Invoke-ArchiveBackdropPersistence }
+    if ($CheckBackdrop) {
+        Invoke-ArchiveBackdropPersistence
+        $originalBackdrop = Get-Content "$EvidenceDirectory/backdrop-light/backdrop.json" -Raw | ConvertFrom-Json
+        $report.reportedBackdropState = Invoke-BackdropStateProbe `
+            -ApplicationDirectory (Join-Path $work 'app') -ApplicationName ClearArchive `
+            -EvidenceDirectory "$EvidenceDirectory/reported-backdrop-state" `
+            -ExpectedPackageCommit $ExpectedPackageCommit -OriginalWindowEnvironment $originalBackdrop.windowEnvironment `
+            -ExpectOpaque:($report.backdropStatus -eq 'unsupported')
+    }
     $report.status = 'passed'
 }
 catch {
