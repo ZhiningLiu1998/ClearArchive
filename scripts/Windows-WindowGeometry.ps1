@@ -744,11 +744,23 @@ function Save-NativeCaptionStates {
             Save-NativeWindowFrame -WindowHandle $handle -Directory $directory -Name $name
         }
         [ClearWindowGeometryProbe]::InspectCaptionButton($point, $cancelTo, $capture)
+        Start-Sleep -Milliseconds 150
         if ($ApplicationProcess.HasExited) { throw "Capturing $id unexpectedly closed the application." }
         $after = [ClearWindowGeometryProbe]::Read($handle)
         if ($after.Maximized -ne $before.Maximized -or $after.Minimized -ne $before.Minimized) {
             throw "Cancelling the pressed state invoked $id."
         }
+        Save-NativeWindowFrame $handle $directory 'cancelled'
+        @{
+            status = 'passed'
+            input = 'Press the caption button, move to the window center while held, release outside the button.'
+            button = $id
+            pressedAt = $point
+            releasedAt = $cancelTo
+            processAlive = -not $ApplicationProcess.HasExited
+            windowStateUnchanged = $true
+        } | ConvertTo-Json -Depth 4 |
+            Set-Content (Join-Path $directory 'cancelled-result.json') -Encoding utf8
     }
     if (-not $before.Maximized) {
         $bounds = (Get-AppCaptionControl $root 'WindowCloseButton').Current.BoundingRectangle
