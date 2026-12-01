@@ -25,8 +25,13 @@ function Invoke-ArchiveBackdropComparison {
     if ($observed.status -eq 'unsupported') {
         Assert-BackdropSwitchAbsent $script:automation
         if ($ArchiveBackdropLabel -eq 'light') {
+            $titleId = [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::AutomationIdProperty, 'WindowTitleText')
+            $title = $script:automation.FindFirst([Windows.Automation.TreeScope]::Descendants, $titleId)
+            # The app-drawn caption occupies the first 32 DIPs of the client area; sample the toolbar below it.
+            $toolbarOffset = if ($null -ne $title -and -not $title.Current.IsOffscreen) { 32 } else { 0 }
             $report.opaqueSurface = Assert-BackdropOpaqueSurface -EvidenceDirectory $backdropEvidence `
-                -ExpectedColor '#F5F5F7' -Edge top -Dpi $observed.dpi
+                -ExpectedColor '#F5F5F7' -Edge top -Dpi $observed.dpi -TopOffset $toolbarOffset
         }
     }
     $report.backdropChecks.Add(@{

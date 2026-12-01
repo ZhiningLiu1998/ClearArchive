@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Clear.Appearance;
 
 namespace ClearArchive.App;
 
@@ -10,6 +11,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        WindowCorners.Register();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = new MainWindow();

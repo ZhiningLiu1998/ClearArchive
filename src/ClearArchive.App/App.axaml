@@ -86,6 +86,51 @@
     <Style Selector="TextBox.field:disabled /template/ TextBlock#PART_Watermark, TextBox.field:disabled /template/ TextBlock#PART_FloatingWatermark">
       <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
     </Style>
+    <!-- The clear and reveal buttons inside a field take the icon button states (DESIGN.md) instead of
+         Fluent's square accent fill: a radius 6 highlight 3 px inside the field's border. The negative left
+         margin moves the button into the text padding, so the text keeps its width. -->
+    <Style Selector="TextBox.field ContentPresenter > Button, TextBox.field ContentPresenter > ToggleButton">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Margin" Value="-3,0,3,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > Button /template/ ContentPresenter, TextBox.field ContentPresenter > ToggleButton /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > Button:pointerover /template/ ContentPresenter, TextBox.field ContentPresenter > ToggleButton:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillHoverBrush}" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > Button:pressed /template/ ContentPresenter, TextBox.field ContentPresenter > ToggleButton:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillPressedBrush}" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > ToggleButton:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillSelectedBrush}" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > ToggleButton:checked:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillPressedBrush}" />
+    </Style>
+    <Style Selector="TextBox.field ContentPresenter > ToggleButton:checked PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <!-- Fluent's clear button with the shared IconClose, which the banners' dismiss button also uses;
+         shown under the same conditions as Fluent's. The glyph keeps one color in every state, like
+         Fluent's own glyphs; Fluent's state colors (accent, then white) are meant for its accent fill. -->
+    <Style Selector="TextBox.field.clearButton[AcceptsReturn=False][IsReadOnly=False]:focus:not(TextBox:empty)">
+      <Setter Property="InnerRightContent">
+        <Template>
+          <Button Theme="{DynamicResource FluentTextBoxButton}" Command="{Binding $parent[TextBox].Clear}"
+                  ClipToBounds="True" AutomationProperties.Name="Clear text">
+            <c:Icon Data="{StaticResource IconClose}" Width="20" Height="20"
+                    Foreground="{DynamicResource TextPrimaryBrush}" />
+          </Button>
+        </Template>
+      </Setter>
+    </Style>
     <Style Selector="c|Icon.field-icon">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>

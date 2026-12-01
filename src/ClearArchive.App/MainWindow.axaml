@@ -47,6 +47,54 @@
       </Style>
     </ControlTheme>
 
+    <!-- Column header cell: the whole 28 px row is clickable; hover and press show a radius-6
+         highlight inset 2 px from the band. -->
+    <ControlTheme x:Key="HeaderCellTheme" TargetType="Button">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Border Name="PART_Highlight" Margin="0,2" CornerRadius="{TemplateBinding CornerRadius}"
+                    Background="{TemplateBinding Background}">
+              <ContentPresenter Name="PART_ContentPresenter"
+                                Padding="{TemplateBinding Padding}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^.number">
+        <Setter Property="HorizontalContentAlignment" Value="Right" />
+      </Style>
+      <Style Selector="^.active">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      </Style>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource FillHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Background" Value="{DynamicResource FillPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      </Style>
+    </ControlTheme>
+
     <!-- Task progress: a 4 px track with a monochrome fill, as ClearPlayer's sliders. -->
     <ControlTheme x:Key="TrackProgressTheme" TargetType="ProgressBar">
       <Setter Property="Height" Value="4" />
@@ -157,32 +205,6 @@
     <Style Selector="Grid.compact Grid.columns">
       <Setter Property="Margin" Value="12,0" />
     </Style>
-    <Style Selector="Button.header">
-      <Setter Property="Height" Value="28" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.header.number">
-      <Setter Property="HorizontalContentAlignment" Value="Right" />
-    </Style>
-    <Style Selector="Button.header.active">
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-    </Style>
-    <Style Selector="Button.header:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.header:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-    </Style>
-    <Style Selector="Button.header:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
-    </Style>
     <Style Selector="c|Icon.sort">
       <Setter Property="Width" Value="12" />
       <Setter Property="Height" Value="12" />
@@ -198,6 +220,26 @@
     <Style Selector=":is(Control).c-modified">
       <Setter Property="Width" Value="140" />
       <Setter Property="Margin" Value="16,0,0,0" />
+    </Style>
+    <!-- Header cells: the rounded highlight reaches 6 px past the label on each side, so the
+         label stays on the column edge and neighboring highlights keep a 4 px gap. The cell takes
+         clicks over its full height; the highlight and the focus ring around it sit 2 px inside. -->
+    <Style Selector="Button.header">
+      <Setter Property="Margin" Value="-6,0" />
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate>
+          <Border Margin="-2,0" BorderThickness="2" CornerRadius="8" BorderBrush="{DynamicResource AccentBrush}"
+                  AdornerLayer.IsClipEnabled="False" />
+        </FocusAdornerTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.header.c-size, Button.header.c-packed">
+      <Setter Property="Width" Value="92" />
+      <Setter Property="Margin" Value="10,0,-6,0" />
+    </Style>
+    <Style Selector="Button.header.c-modified">
+      <Setter Property="Width" Value="152" />
+      <Setter Property="Margin" Value="10,0,-6,0" />
     </Style>
     <Style Selector="Grid.compact :is(Control).c-packed, Grid.compact :is(Control).c-modified">
       <Setter Property="IsVisible" Value="False" />
@@ -439,7 +481,7 @@
     <Grid Name="ContentArea" Grid.Row="1" RowDefinitions="Auto,*">
       <Border Name="ListHeader" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1">
         <Grid Classes="columns" ColumnDefinitions="30,*,Auto,Auto,Auto">
-          <Button Name="SortNameButton" Grid.Column="1" Classes="header"
+          <Button Name="SortNameButton" Theme="{StaticResource HeaderCellTheme}" Grid.Column="1" Classes="header"
                   AutomationProperties.AutomationId="SortNameButton"
                   AutomationProperties.Name="Sort by name">
             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -447,7 +489,7 @@
               <c:Icon Name="SortNameIcon" Classes="sort" />
             </StackPanel>
           </Button>
-          <Button Name="SortSizeButton" Grid.Column="2" Classes="header number c-size"
+          <Button Name="SortSizeButton" Theme="{StaticResource HeaderCellTheme}" Grid.Column="2" Classes="header number c-size"
                   AutomationProperties.AutomationId="SortSizeButton"
                   AutomationProperties.Name="Sort by size">
             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -455,7 +497,7 @@
               <TextBlock Text="Size" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Name="SortPackedButton" Grid.Column="3" Classes="header number c-packed"
+          <Button Name="SortPackedButton" Theme="{StaticResource HeaderCellTheme}" Grid.Column="3" Classes="header number c-packed"
                   AutomationProperties.AutomationId="SortPackedButton"
                   AutomationProperties.Name="Sort by packed size">
             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -463,7 +505,7 @@
               <TextBlock Text="Packed" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Name="SortModifiedButton" Grid.Column="4" Classes="header c-modified"
+          <Button Name="SortModifiedButton" Theme="{StaticResource HeaderCellTheme}" Grid.Column="4" Classes="header c-modified"
                   AutomationProperties.AutomationId="SortModifiedButton"
                   AutomationProperties.Name="Sort by modified date">
             <StackPanel Orientation="Horizontal" Spacing="4">

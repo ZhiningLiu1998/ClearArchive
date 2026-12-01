@@ -285,6 +285,37 @@ function Select-ReviewEntry {
     Record-Check "Native list exposes selected Chinese and hovered accented entries: $Screenshot"
 }
 
+function Save-RoundedControls {
+    param([string] $Theme)
+    $headerBounds = (Get-Control 'SortNameButton').Current.BoundingRectangle
+    [SmokeWindow]::SetCursorPos([int]($headerBounds.X + $headerBounds.Width / 2),
+        [int]($headerBounds.Y + $headerBounds.Height / 2)) | Out-Null
+    Start-Sleep -Milliseconds 150
+    Save-Window "rounded-header-$Theme"
+
+    $selection = (Get-Control 'EntryList').GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern)
+    $selectedRows = @($selection.GetCurrentSelection())
+    if ($selectedRows.Count -ne 1) { throw 'The context-menu capture needs the selected review entry.' }
+    $rowBounds = $selectedRows[0].Current.BoundingRectangle
+    $point = [ClearWindowGeometryProbe+Point]::new()
+    $point.X = [int]($rowBounds.X + $rowBounds.Width / 2)
+    $point.Y = [int]($rowBounds.Y + $rowBounds.Height / 2)
+    [ClearWindowGeometryProbe]::Click($point, $true)
+    Start-Sleep -Milliseconds 250
+    Save-Window "rounded-context-menu-$Theme"
+    # Dismiss with a real click in the header; its sorting action does not change the selected files.
+    $point.X = [int]($headerBounds.X + $headerBounds.Width / 2)
+    $point.Y = [int]($headerBounds.Y + $headerBounds.Height / 2)
+    [ClearWindowGeometryProbe]::Click($point, $false)
+
+    $openBounds = (Get-Control 'OpenButton').Current.BoundingRectangle
+    [SmokeWindow]::SetCursorPos([int]($openBounds.X + $openBounds.Width / 2),
+        [int]($openBounds.Y + $openBounds.Height / 2)) | Out-Null
+    Start-Sleep -Milliseconds 800
+    Save-Window "rounded-open-tooltip-$Theme"
+    [SmokeWindow]::SetCursorPos([int]$headerBounds.X, [int]$headerBounds.Y) | Out-Null
+}
+
 function Save-Window {
     param([string] $Name, [IntPtr] $WindowHandle = [IntPtr]::Zero)
     if ($WindowHandle -eq [IntPtr]::Zero) { $WindowHandle = $script:application.MainWindowHandle }
@@ -299,6 +330,7 @@ function Save-Window {
     try {
         $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
         $bitmap.Save((Join-Path $EvidenceDirectory "$Name.png"), [Drawing.Imaging.ImageFormat]::Png)
+        Save-WindowGeometry -WindowHandle $WindowHandle -Path (Join-Path $EvidenceDirectory "$Name-window.json")
     }
     finally {
         $graphics.Dispose()
@@ -474,7 +506,7 @@ function Start-Application {
 function Close-Application {
     if (!$script:application) { return }
     if (!$script:application.HasExited) {
-        if (!$script:application.CloseMainWindow()) { throw 'Application rejected its close request.' }
+        $report.processes[$report.processes.Count - 1].closeInput = Close-NativeAppWindow $script:application
     }
     if (!$script:application.WaitForExit(10000)) { throw 'Application did not exit cleanly within 10 seconds.' }
     $script:application.WaitForExit()
@@ -519,6 +551,7 @@ function Save-AutomationTree {
 . (Join-Path $PSScriptRoot 'Windows-BackdropState.ps1')
 . (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
 . (Join-Path $PSScriptRoot 'Windows-BackdropReference.ps1')
+. (Join-Path $PSScriptRoot 'Windows-WindowGeometry.ps1')
 $backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'ClearArchive' } else { $null }
 
 try {
@@ -552,6 +585,18 @@ try {
     $emptyExtract = Get-Control 'ExtractAllButton'
     if ($emptyExtract -and $emptyExtract.Current.IsEnabled) { throw 'Extraction must be disabled before opening an archive.' }
     Save-Window '01-empty'
+    $report.windowStates = Test-WindowStateTransitions `
+        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
+        -CaptureWindow { param($name) Save-Window $name }
+    $report.windowDragging = Test-NativeWindowDragging `
+        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
+        -CaptureWindow { param($name) Save-Window $name }
+    $report.windowKeyboard = Test-NativeWindowKeyboard `
+        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
+        -CaptureWindow { param($name) Save-Window $name }
+    $report.captionActions = Test-NativeCaptionActions `
+        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
+        -CaptureWindow { param($name) Save-Window $name }
     Record-Check 'Empty window exposes Open and disables extraction'
     Close-Application
 
@@ -568,6 +613,7 @@ try {
     Wait-For { (Get-EntryCount) -gt 0 } 'archive entries selected through the native file picker'
     Save-Window '04-native-archive'
     Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '04b-native-selection-light'
+    Save-RoundedControls 'light'
     Record-Check 'Open selected the fixture ZIP through the native Windows file picker'
 
     Set-Text 'SearchBox' 'no-such-file-in-fixture'
@@ -632,6 +678,7 @@ try {
         Get-ReadyControl 'ExtractAllButton' | Out-Null
         Wait-For { (Get-EntryCount) -ge 5 } 'dark archive entries'
         Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '12-native-selection-dark'
+        Save-RoundedControls 'dark'
         $report.theme.liveProcessId = $script:application.Id
         Set-ReviewTheme -Dark $false | Out-Null
         Save-Window '13-live-theme-light'

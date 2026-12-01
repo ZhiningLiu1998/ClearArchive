@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         InitializeComponent();
+        WindowCorners.Attach(this);
         Backdrop = WindowBackdrop.Attach(this, "SurfaceListBrush", backdropSettings, backdropPolicy);
         Backdrop.BindSwitch(FrostedGlassButton);
         _sortHeaders = new()

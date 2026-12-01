@@ -143,6 +143,39 @@ public sealed class ArchiveWindowTests
     }
 
     [AvaloniaTheory]
+    [InlineData(false, 480)]
+    [InlineData(true, 480)]
+    [InlineData(false, 880)]
+    [InlineData(true, 880)]
+    public async Task RoundedHeaderKeepsItsTopAndBottomHitAreas(bool dark, int width)
+    {
+        using var fixture = new ArchiveFixture();
+        await InWindow(new TestArchiveService(), async window =>
+        {
+            window.Width = width;
+            SetTheme(window, dark);
+            await window.OpenArchiveAsync(fixture.ArchivePath);
+            Click(window, Row(window, "readme.txt"));
+            var header = Control<Button>(window, "SortSizeButton");
+            var list = Control<ListBox>(window, "EntryList");
+            foreach (var atBottom in new[] { false, true })
+            {
+                Dispatcher.UIThread.RunJobs();
+                var point = header.TranslatePoint(
+                    new Point(header.Bounds.Width / 2, atBottom ? header.Bounds.Height - 0.5 : 0.5), window);
+                Assert.NotNull(point);
+                window.MouseMove(point.Value);
+                window.MouseDown(point.Value, MouseButton.Left);
+                window.MouseUp(point.Value, MouseButton.Left);
+                Assert.Equal(atBottom ? ["large.bin", "readme.txt"] : ["readme.txt", "large.bin"],
+                    list.Items.OfType<EntryRow>().Where(row => !row.IsDirectory).Select(row => row.Name));
+                Assert.Equal("readme.txt", Assert.IsType<EntryRow>(list.SelectedItem).Name);
+            }
+            Capture(window, $"rounded-header-{(dark ? "dark" : "light")}-{width}");
+        });
+    }
+
+    [AvaloniaTheory]
     [InlineData("")]
     [InlineData("relative-folder")]
     public async Task InvalidDestinationShowsHowToFixItWithoutStartingExtraction(string destination)
@@ -551,7 +584,13 @@ public sealed class ArchiveWindowTests
                 window.Height = 380;
             }
             await window.OpenArchiveAsync(fixture.ArchivePath);
-            Assert.True(Control<ListBox>(window, "EntryList").Items.Count >= 5);
+            var entries = Control<ListBox>(window, "EntryList");
+            Assert.True(entries.Items.Count >= 5);
+            // The app-drawn caption leaves fewer visible rows in a small window.
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            entries.ScrollIntoView(Assert.Single(entries.Items.OfType<EntryRow>(), row => row.Name == "résumé.txt"));
+            Capture(window, $"browser-{(dark ? "dark" : "light")}-{(small ? "small" : "normal")}-scrolled");
             Click(window, Row(window, "résumé.txt"));
             Press(window, PhysicalKey.ArrowUp);
             Press(window, PhysicalKey.ArrowDown);

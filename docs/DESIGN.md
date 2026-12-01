@@ -78,9 +78,28 @@ The same in both themes: `AccentBrush` `#4C8DFF` (focus ring, drop outline), `Ac
 
 - Spacing on a 4 px grid (4, 8, 12, 16, 24, 32); window edges 16 px, 12 px in small windows. A few
   insets are set so text lines up with a glyph edge, such as 10 px between a 20 px icon and its text.
-- Radius: `ControlCornerRadius` 6 for buttons, fields, rows, menu items and tooltips;
-  `OverlayCornerRadius` 10 for menus, dialogs and cards; 4 for keycaps. ClearPlayer's play, previous
-  and next buttons are round.
+- No visible right angle: every shape that stands on its own is rounded. `ControlCornerRadius` 6
+  for buttons, fields, rows, menu items, header cells and tooltips; `OverlayCornerRadius` 10 for
+  menus, dialogs, cards and drop zones; 4 for keycaps; half the thickness (a pill) for slider tracks,
+  progress fills and scroll bar thumbs and tracks; 8 for the window outline on Windows. ClearPlayer's
+  play, previous and next buttons are round, and a focus ring is the shape's radius + 2.
+- Straight on purpose: seams between flush full-width or full-height bands (title bar, toolbar,
+  control bar, banners, list area, sidebar) and their T-junctions; the media picture, which is never
+  cropped; rows cut by a scroll edge; system-owned UI such as file pickers and caption buttons; and
+  windows that are maximized or full screen, whose edges are the screen's.
+- Window outline (`Appearance/WindowCorners.cs`; each window calls `WindowCorners.Attach` in its
+  constructor). macOS rounds titled windows itself. On Windows 11 with a hardware graphics adapter
+  the app requests rounded corners and Windows draws them with its shadow and native title bar.
+  Elsewhere on Windows (Windows 10, software rendering) the app draws the frame: radius 8 with an
+  `ElevatedBorderBrush` hairline, and a 32 px title bar with the window icon, the title in
+  `CaptionFontSize` and 46 px minimize, maximize and close buttons with 1.5 px glyphs. Close turns
+  red on hover; an inactive window dims its title and glyphs; F1 and dialogs show only Close. The
+  window keeps its native styles, so dragging, double-click, snapping, Win+Arrow, Alt+Space,
+  resizing from every edge and the taskbar behave as usual, and the buttons answer with native
+  hit-test codes, which also gives Windows 11 snap layouts. Maximized and full-screen windows are
+  flush with the screen, and full screen has no title bar. A window region is not used: it turns
+  off the frame Windows draws, and Avalonia's composited windows cannot paint a caption in its
+  place.
 - Icon buttons 32 px, small icon buttons 28 px, both with 20 px icons. Push and primary buttons 32 px
   high, at least 80 px wide, 16 px side padding. Text actions 28 px high. List rows 32 px, menu
   items 28 px.
