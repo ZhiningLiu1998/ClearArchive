@@ -293,8 +293,17 @@ function Save-RoundedControls {
     Start-Sleep -Milliseconds 150
     Save-Window "rounded-header-$Theme"
 
-    $selection = (Get-Control 'EntryList').GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern)
-    $selectedRows = @($selection.GetCurrentSelection())
+    $rowCondition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [Windows.Automation.ControlType]::ListItem)
+    $selectedRows = @(
+        foreach ($row in (Get-Control 'EntryList').FindAll(
+            [Windows.Automation.TreeScope]::Descendants, $rowCondition)) {
+            $selection = $null
+            if ($row.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection) -and
+                $selection.Current.IsSelected) { $row }
+        }
+    )
     if ($selectedRows.Count -ne 1) { throw 'The context-menu capture needs the selected review entry.' }
     $rowBounds = $selectedRows[0].Current.BoundingRectangle
     $point = [ClearWindowGeometryProbe+Point]::new()

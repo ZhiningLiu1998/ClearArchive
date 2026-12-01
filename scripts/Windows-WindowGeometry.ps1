@@ -433,6 +433,31 @@ function Test-NativeWindowKeyboard {
         )
         Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu' -IncludeResizeArea
         [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
+        Wait-WindowVisualState $handle 'Normal'
+        $focusedAfterMenu = [Windows.Automation.AutomationElement]::FocusedElement
+        $record['focusAfterMenu'] = $focusedAfterMenu.Current.AutomationId
+        if ($record.focusAfterMenu -ne 'OpenButton') {
+            throw 'Dismissing the system menu did not preserve the Open button keyboard focus.'
+        }
+        & $CaptureWindow 'window-system-menu-dismissed' | Out-Null
+        # The CI desktop uses English Windows; exercise the menu's own access keys.
+        foreach ($action in @(
+            @{ name = 'Maximize'; key = 0x58; state = 'Maximized' },
+            @{ name = 'Restore'; key = 0x52; state = 'Normal' }
+        )) {
+            [ClearWindowGeometryProbe]::KeyChord($handle, 0x12, 0x20)
+            $timer.Restart()
+            while (-not [ClearWindowGeometryProbe]::SystemMenuVisible($handle)) {
+                if ($timer.Elapsed.TotalSeconds -gt 3) {
+                    throw "The system menu did not reopen for $($action.name)."
+                }
+                Start-Sleep -Milliseconds 100
+            }
+            [ClearWindowGeometryProbe]::KeyChord($handle, 0, $action.key)
+            Wait-WindowVisualState $handle $action.state
+            $record["menu$($action.name)"] = $true
+            & $CaptureWindow "window-system-menu-$($action.name.ToLowerInvariant())" | Out-Null
+        }
         $record.status = 'passed'
     } catch {
         $record.status = 'failed'
@@ -632,25 +657,43 @@ function Get-AppCaptionHitAreas {
         @{ id = 'WindowCloseButton'; hit = 20 }
     )) {
         $bounds = (Get-AppCaptionControl $AutomationRoot $caption.id).Current.BoundingRectangle
-        $ys = @(($bounds.Top + $bounds.Bottom) / 2)
+        $visible = @{
+            left = $bounds.Left; top = $bounds.Top; right = $bounds.Right; bottom = $bounds.Bottom
+        }
+        if ($maximized) {
+            # UIA may include the hidden sizing frame; only on-screen pixels can receive a real pointer.
+            $workArea = [ClearWindowGeometryProbe]::WorkArea($WindowHandle)
+            $visible.left = [Math]::Max($visible.left, $workArea.Left)
+            $visible.top = [Math]::Max($visible.top, $workArea.Top)
+            $visible.right = [Math]::Min($visible.right, $workArea.Right)
+            $visible.bottom = [Math]::Min($visible.bottom, $workArea.Bottom)
+        }
+        if ($visible.right -le $visible.left -or $visible.bottom -le $visible.top) {
+            throw "$($caption.id) has no visible hit area."
+        }
+        $ys = @(($visible.top + $visible.bottom) / 2)
         if ($caption.id -eq 'WindowCloseButton' -and -not $maximized) {
             $ys = @(
                 ($geometry.WindowBounds.Top - $geometry.CaptionlessSystemFrame.Top),
-                (($bounds.Top + $bounds.Bottom) / 2),
-                ($bounds.Bottom - 1)
+                (($visible.top + $visible.bottom) / 2),
+                ($visible.bottom - 1)
             )
         }
-        foreach ($x in @(($bounds.Left + 1), (($bounds.Left + $bounds.Right) / 2), ($bounds.Right - 1))) {
+        foreach ($x in @(($visible.left + 1), (($visible.left + $visible.right) / 2), ($visible.right - 1))) {
             foreach ($y in $ys) {
                 $point = [ClearWindowGeometryProbe+Point]::new()
-                $point.X = [int]$x
-                $point.Y = [int]$y
+                $point.X = [int][Math]::Floor($x)
+                $point.Y = [int][Math]::Floor($y)
                 $actual = [ClearWindowGeometryProbe]::HitTest($WindowHandle, $point)
                 $expected = if ($caption.id -eq 'WindowCloseButton' -and -not $maximized) { 1 } else { $caption.hit }
                 if ($actual -ne $expected) {
-                    throw "$($caption.id) lost its full hit area at ($($point.X), $($point.Y)): $actual."
+                    throw "$($caption.id) lost its visible hit area at ($($point.X), $($point.Y)): $actual; UIA bounds $bounds."
                 }
-                [pscustomobject]@{ id = $caption.id; point = $point; hitTest = $actual }
+                [pscustomobject]@{
+                    id = $caption.id; point = $point; hitTest = $actual
+                    automationBounds = @{ left = $bounds.Left; top = $bounds.Top; right = $bounds.Right; bottom = $bounds.Bottom }
+                    visibleBounds = $visible
+                }
             }
         }
     }

@@ -210,8 +210,10 @@ public static class WindowCorners
         });
     }
 
-    // Alt+Space opens the window menu. Avalonia 11.3 drops every keyboard SC_KEYMENU, Alt+Space's included (upstream
-    // now lets ' ' through); this passes it to DefWindowProc, and keeps the focused control from also taking the key.
+    // Alt+Space opens the window menu. Avalonia 11.3 drops every keyboard SC_KEYMENU, Alt+Space's included; this passes
+    // it to DefWindowProc, and keeps the focused control from also taking the key. Tied to Avalonia 11.3: upstream lets
+    // ' ' through itself but skips WM_SYSCHAR after a handled WM_SYSKEYDOWN, so after such an upgrade the tunnel
+    // handler below would stop the menu. Then remove the hook, recheck the handler and the native Alt+Space check.
     [SupportedOSPlatform("windows")]
     private static class WindowMenuKey
     {
