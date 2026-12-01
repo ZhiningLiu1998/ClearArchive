@@ -89,6 +89,13 @@ public static class ClearWindowGeometryProbe
         public Rect Bounds;
     }
 
+    public sealed class MenuObservation
+    {
+        public uint ThreadId, Flags;
+        public long Active, Focus, MenuOwner, Foreground;
+        public string MenuOwnerClass, ForegroundClass;
+    }
+
     public sealed class CornerRow
     {
         public int Offset;
@@ -386,14 +393,31 @@ public static class ClearWindowGeometryProbe
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot send the test keyboard input.");
     }
 
-    public static bool SystemMenuVisible(IntPtr window)
+    public static MenuObservation ReadMenuState(IntPtr window)
     {
         uint processId;
         uint threadId = GetWindowThreadProcessId(window, out processId);
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf(typeof(GuiThreadInfo)) };
         if (!GetGUIThreadInfo(threadId, ref info))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot inspect the native system menu.");
-        return (info.Flags & 8) != 0 && info.MenuOwner == window;
+        var foreground = GetForegroundWindow();
+        var ownerClass = new System.Text.StringBuilder(128);
+        var foregroundClass = new System.Text.StringBuilder(128);
+        if (info.MenuOwner != IntPtr.Zero) GetClassName(info.MenuOwner, ownerClass, ownerClass.Capacity);
+        if (foreground != IntPtr.Zero) GetClassName(foreground, foregroundClass, foregroundClass.Capacity);
+        return new MenuObservation
+        {
+            ThreadId = threadId, Flags = info.Flags,
+            Active = info.Active.ToInt64(), Focus = info.Focus.ToInt64(),
+            MenuOwner = info.MenuOwner.ToInt64(), Foreground = foreground.ToInt64(),
+            MenuOwnerClass = ownerClass.ToString(), ForegroundClass = foregroundClass.ToString()
+        };
+    }
+
+    public static bool SystemMenuVisible(IntPtr window)
+    {
+        var state = ReadMenuState(window);
+        return (state.Flags & 8) != 0 && state.MenuOwner == window.ToInt64();
     }
 
     public static Rect WorkArea(IntPtr window)

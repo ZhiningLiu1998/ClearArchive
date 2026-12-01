@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Controls.Chrome;
 using Avalonia.Media.Imaging;
@@ -128,6 +129,8 @@ public static class WindowCorners
 
         var outline = new Outline(window);
         s_outlines.Add(window, outline);
+        if (OperatingSystem.IsWindows())
+            WindowMenuKey.Attach(window);
         if (mode == WindowCornerMode.SystemRounding)
             outline.RequestSystemRounding();
         else if (mode == WindowCornerMode.AppFrame)
@@ -205,6 +208,30 @@ public static class WindowCorners
                 && window.TryGetPlatformHandle() is { HandleDescriptor: "HWND", Handle: var hwnd } && hwnd != IntPtr.Zero)
                 EnableMenuItem(GetSystemMenu(hwnd, false), CloseCommand, MenuByCommand | MenuEnabled);
         });
+    }
+
+    // Alt+Space opens the window menu. Avalonia 11.3 drops every keyboard SC_KEYMENU, Alt+Space's included (upstream
+    // now lets ' ' through); this passes it to DefWindowProc, and keeps the focused control from also taking the key.
+    [SupportedOSPlatform("windows")]
+    private static class WindowMenuKey
+    {
+        public static void Attach(Window window)
+        {
+            Win32Properties.CustomWndProcHookCallback hook = (IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                if (message != SystemCommandMessage || (wParam.ToInt64() & 0xFFF0) != KeyMenuCommand || lParam.ToInt64() != ' ')
+                    return IntPtr.Zero;
+                handled = true;
+                return DefWindowProcW(hwnd, message, wParam, lParam);
+            };
+            Win32Properties.AddWndProcHookCallback(window, hook);
+            window.Closed += (_, _) => Win32Properties.RemoveWndProcHookCallback(window, hook);
+            window.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+            {
+                if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Alt)
+                    e.Handled = true;
+            }, RoutingStrategies.Tunnel);
+        }
     }
 
     // Native windows resize from invisible borders outside the visible frame. The app frame fills the window, so
@@ -402,6 +429,8 @@ public static class WindowCorners
         HitBottom = 15, HitBottomLeft = 16, HitBottomRight = 17; // HTNOWHERE … HTBOTTOMRIGHT
     private static readonly IntPtr NoActivateAnswer = 3;       // MA_NOACTIVATE
     private const uint HitTestMessage = 0x0084;                // WM_NCHITTEST
+    private const uint SystemCommandMessage = 0x0112;          // WM_SYSCOMMAND
+    private const long KeyMenuCommand = 0xF100;                // SC_KEYMENU
     private const uint WindowPositionChangedMessage = 0x0047;  // WM_WINDOWPOSCHANGED
     private const uint MouseActivateMessage = 0x0021;          // WM_MOUSEACTIVATE
     private const uint NonClientLeftButtonDownMessage = 0x00A1;        // WM_NCLBUTTONDOWN

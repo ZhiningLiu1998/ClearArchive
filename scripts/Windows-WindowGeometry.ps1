@@ -6,6 +6,36 @@ function Initialize-WindowGeometryProbe {
     }
 }
 
+function Invoke-NativeWindowCheck {
+    param(
+        [string] $Name,
+        [Diagnostics.Process] $ApplicationProcess,
+        [Collections.Generic.List[object]] $Failures,
+        [scriptblock] $Operation
+    )
+    try {
+        & $Operation
+    } catch {
+        $failure = [pscustomobject]@{
+            name = $Name; status = 'failed'; error = $_.Exception.Message; location = $_.ScriptStackTrace
+        }
+        $Failures.Add($failure)
+        # These checks restore the window in finally. Continue only when it is still usable.
+        if ($ApplicationProcess.HasExited) { throw }
+        $ApplicationProcess.Refresh()
+        Wait-WindowVisualState $ApplicationProcess.MainWindowHandle 'Normal'
+        Write-Warning "$Name failed; continuing independent checks: $($failure.error)"
+        return $failure
+    }
+}
+
+function Assert-NativeWindowChecks {
+    param([Collections.Generic.List[object]] $Failures)
+    if ($Failures.Count -ne 0) {
+        throw (($Failures | ForEach-Object { "$($_.name): $($_.error)" }) -join '; ')
+    }
+}
+
 function Save-WindowGeometry {
     param([IntPtr] $WindowHandle, [string] $Path)
     Initialize-WindowGeometryProbe
@@ -63,7 +93,10 @@ function Wait-WindowVisualState {
     do {
         $geometry = [ClearWindowGeometryProbe]::Read($WindowHandle)
         $matched = switch ($Expected) {
-            'Normal' { -not $geometry.Maximized -and -not $geometry.Minimized }
+            'Normal' {
+                $geometry.Visible -and -not $geometry.Maximized -and -not $geometry.Minimized -and
+                    ($geometry.WindowStyle -band 0x08000000) -eq 0
+            }
             'Maximized' { $geometry.Maximized -and -not $geometry.Minimized }
             'Minimized' { $geometry.Minimized }
         }
@@ -319,7 +352,9 @@ function Test-NativeWindowKeyboard {
         winUpMaximized = $false
         winDownRestored = $false
         winLeftSnapped = $false
+        winRightSnapped = $false
         altSpaceSystemMenu = $false
+        menuSamples = [Collections.Generic.List[object]]::new()
         snapped = $null
         workArea = $null
     }
@@ -338,7 +373,7 @@ function Test-NativeWindowKeyboard {
         $record.snapped = [ClearWindowGeometryProbe]::Read($handle)
         $workArea = [ClearWindowGeometryProbe]::WorkArea($handle)
         $record.workArea = $workArea
-        $tolerance = 16 * $record.snapped.Dpi / 96.0
+        $tolerance = $record.snapped.Dpi / 96.0
         if ([Math]::Abs($record.snapped.FrameBounds.Left - $workArea.Left) -gt $tolerance -or
             [Math]::Abs($record.snapped.FrameBounds.Right - ($workArea.Left + $workArea.Right) / 2) -gt $tolerance) {
             throw 'Win+Left did not snap the application to the left half of its monitor.'
@@ -347,13 +382,41 @@ function Test-NativeWindowKeyboard {
         & $CaptureWindow 'window-keyboard-snapped' | Out-Null
         [ClearWindowGeometryProbe]::RestoreBounds($handle, $before.WindowBounds)
         Start-Sleep -Milliseconds 200
+        [ClearWindowGeometryProbe]::KeyChord($handle, 0x5B, 0x27) # Win+Right
+        Start-Sleep -Milliseconds 500
+        [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
+        $rightSnapped = [ClearWindowGeometryProbe]::Read($handle)
+        $record['rightSnapped'] = $rightSnapped
+        if ([Math]::Abs($rightSnapped.FrameBounds.Left - ($workArea.Left + $workArea.Right) / 2) -gt $tolerance -or
+            [Math]::Abs($rightSnapped.FrameBounds.Right - $workArea.Right) -gt $tolerance) {
+            throw 'Win+Right did not snap the application to the right half of its monitor.'
+        }
+        $record.winRightSnapped = $true
+        & $CaptureWindow 'window-keyboard-snapped-right' | Out-Null
+        [ClearWindowGeometryProbe]::RestoreBounds($handle, $before.WindowBounds)
+        Start-Sleep -Milliseconds 200
 
+        $root = [Windows.Automation.AutomationElement]::FromHandle($handle)
+        $openCondition = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::AutomationIdProperty, 'OpenButton')
+        $openButton = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $openCondition)
+        if ($null -eq $openButton -or $openButton.Current.IsOffscreen -or -not $openButton.Current.IsEnabled) {
+            throw 'The empty-window fixture has no enabled Open button for the Alt+Space focus check.'
+        }
+        $openButton.SetFocus()
+        $record['systemMenuFocus'] = $openButton.Current.AutomationId
+        $record['menuBefore'] = [ClearWindowGeometryProbe]::ReadMenuState($handle)
         [ClearWindowGeometryProbe]::KeyChord($handle, 0x12, 0x20) # Alt+Space
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (-not [ClearWindowGeometryProbe]::SystemMenuVisible($handle)) {
-            if ($timer.Elapsed.TotalSeconds -gt 3) { throw 'Alt+Space did not open the native system menu.' }
+            $record.menuSamples.Add([ClearWindowGeometryProbe]::ReadMenuState($handle))
+            if ($timer.Elapsed.TotalSeconds -gt 3) {
+                Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu-observed' -IncludeResizeArea
+                throw 'Alt+Space did not open the native system menu.'
+            }
             Start-Sleep -Milliseconds 100
         }
+        $record.menuSamples.Add([ClearWindowGeometryProbe]::ReadMenuState($handle))
         $record.altSpaceSystemMenu = $true
         $record['systemMenuCommands'] = @(
             foreach ($command in @(
@@ -368,10 +431,11 @@ function Test-NativeWindowKeyboard {
                 if (-not $enabled) { throw "The native system menu disables $($command.name) in a normal window." }
             }
         )
-        & $CaptureWindow 'window-system-menu' | Out-Null
+        Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu' -IncludeResizeArea
         [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
         $record.status = 'passed'
     } catch {
+        $record.status = 'failed'
         $record['error'] = $_.Exception.Message
         throw
     } finally {
@@ -772,6 +836,7 @@ function Test-NativeCaptionActions {
         & $CaptureWindow 'window-taskbar-restored' | Out-Null
         $record.status = 'passed'
     } catch {
+        $record.status = 'failed'
         $record['error'] = $_.Exception.Message
         throw
     } finally {

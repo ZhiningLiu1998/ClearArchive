@@ -624,18 +624,19 @@ try {
     $emptyExtract = Get-Control 'ExtractAllButton'
     if ($emptyExtract -and $emptyExtract.Current.IsEnabled) { throw 'Extraction must be disabled before opening an archive.' }
     Save-Window '01-empty'
-    $report.windowStates = Test-WindowStateTransitions `
-        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
-        -CaptureWindow { param($name) Save-Window $name }
-    $report.windowDragging = Test-NativeWindowDragging `
-        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
-        -CaptureWindow { param($name) Save-Window $name }
-    $report.windowKeyboard = Test-NativeWindowKeyboard `
-        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
-        -CaptureWindow { param($name) Save-Window $name }
-    $report.captionActions = Test-NativeCaptionActions `
-        -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
-        -CaptureWindow { param($name) Save-Window $name }
+    $report.nativeWindowFailures = [Collections.Generic.List[object]]::new()
+    foreach ($windowCheck in @(
+        @{ name = 'windowStates'; command = 'Test-WindowStateTransitions' },
+        @{ name = 'windowDragging'; command = 'Test-NativeWindowDragging' },
+        @{ name = 'windowKeyboard'; command = 'Test-NativeWindowKeyboard' },
+        @{ name = 'captionActions'; command = 'Test-NativeCaptionActions' }
+    )) {
+        $report[$windowCheck.name] = Invoke-NativeWindowCheck -Name $windowCheck.name `
+            -ApplicationProcess $script:application -Failures $report.nativeWindowFailures -Operation {
+                & $windowCheck.command -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
+                    -CaptureWindow { param($name) Save-Window $name }
+            }
+    }
     Record-Check 'Empty window exposes Open and disables extraction'
     Close-Application -MaximizedCorner
 
@@ -746,6 +747,7 @@ try {
             -ExpectedPackageCommit $ExpectedPackageCommit -OriginalWindowEnvironment $originalBackdrop.windowEnvironment `
             -ExpectOpaque:($report.backdropStatus -eq 'unsupported')
     }
+    Assert-NativeWindowChecks $report.nativeWindowFailures
     $report.status = 'passed'
 }
 catch {
