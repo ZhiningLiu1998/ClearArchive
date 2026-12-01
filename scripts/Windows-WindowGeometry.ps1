@@ -152,6 +152,20 @@ function Test-NativeWindowDragging {
         if (-not $dragReport.fullWindowDragging.during) {
             throw 'The isolated desktop did not enable live window contents during dragging.'
         }
+        $cornerMap = [Collections.Generic.List[object]]::new()
+        $scan = [int][Math]::Ceiling(16 * $original.Dpi / 96.0)
+        foreach ($y in 0..($scan - 1)) {
+            foreach ($rightInset in 1..$scan) {
+                $point = [ClearWindowGeometryProbe+Point]::new()
+                $point.X = $original.WindowBounds.Right - $rightInset
+                $point.Y = $original.WindowBounds.Top + $y
+                $cornerMap.Add(@{
+                    rightInset = $rightInset; topOffset = $y
+                    hitTest = [ClearWindowGeometryProbe]::HitTest($dragWindowHandle, $point)
+                })
+            }
+        }
+        $dragReport['topRightHitMap'] = $cornerMap
         foreach ($dragCase in @(
             @{ name = 'left-edge'; hit = 10; dx = 24; dy = 0 },
             @{ name = 'right-edge'; hit = 11; dx = 32; dy = 0 },
@@ -171,9 +185,21 @@ function Test-NativeWindowDragging {
                 $geometry = [ClearWindowGeometryProbe]::Read($dragWindowHandle)
                 $dragStart = [ClearWindowGeometryProbe+Point]::new()
                 $dragStart.X = $geometry.WindowBounds.Right - 1
-                $dragStart.Y = $geometry.WindowBounds.Top + [int][Math]::Ceiling(8 * $geometry.Dpi / 96.0) - 1
-                if ([ClearWindowGeometryProbe]::HitTest($dragWindowHandle, $dragStart) -ne 14) {
-                    throw 'The top-right hairline lost its diagonal resize hit area.'
+                $topResizeHeight = -$geometry.CaptionlessSystemFrame.Top
+                if ($topResizeHeight -le 0) { throw 'Windows did not report a top resize band.' }
+                $dragStart.Y = $geometry.WindowBounds.Top + $topResizeHeight - 1
+                $hairlineHit = [ClearWindowGeometryProbe]::HitTest($dragWindowHandle, $dragStart)
+                $dragReport['hairlineProbe'] = @{ point = $dragStart; hitTest = $hairlineHit; geometry = $geometry }
+                if ($hairlineHit -ne 14) {
+                    throw "The top-right hairline at ($($dragStart.X), $($dragStart.Y)) returned $hairlineHit; expected 14."
+                }
+                $belowCorner = [ClearWindowGeometryProbe+Point]::new()
+                $belowCorner.X = $dragStart.X
+                $belowCorner.Y = $dragStart.Y + 1
+                $belowHit = [ClearWindowGeometryProbe]::HitTest($dragWindowHandle, $belowCorner)
+                $dragReport['hairlineBelowCorner'] = @{ point = $belowCorner; hitTest = $belowHit }
+                if ($belowHit -ne 11) {
+                    throw "The right hairline below the top band returned $belowHit; expected 11."
                 }
             } else {
                 $dragStart = [ClearWindowGeometryProbe]::FindDragPoint(
@@ -545,7 +571,7 @@ function Get-AppCaptionHitAreas {
         $ys = @(($bounds.Top + $bounds.Bottom) / 2)
         if ($caption.id -eq 'WindowCloseButton' -and -not $maximized) {
             $ys = @(
-                ($geometry.WindowBounds.Top + [Math]::Ceiling(8 * $geometry.Dpi / 96.0)),
+                ($geometry.WindowBounds.Top - $geometry.CaptionlessSystemFrame.Top),
                 (($bounds.Top + $bounds.Bottom) / 2),
                 ($bounds.Bottom - 1)
             )

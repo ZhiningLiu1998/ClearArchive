@@ -97,7 +97,7 @@ public static class ClearWindowGeometryProbe
 
     public sealed class Observation
     {
-        public Rect WindowBounds, FrameBounds, RegionBounds;
+        public Rect WindowBounds, FrameBounds, RegionBounds, SystemFrame, CaptionlessSystemFrame;
         public uint Dpi, WindowStyle, ExtendedStyle;
         public bool Maximized, Minimized, Foreground, Visible;
         public int FrameBoundsResult, CornerPreferenceResult, CornerPreference, RegionKind;
@@ -111,6 +111,9 @@ public static class ClearWindowGeometryProbe
     private static extern bool GetWindowRect(IntPtr window, out Rect bounds);
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool AdjustWindowRectExForDpi(ref Rect bounds, uint style,
+        bool menu, uint extendedStyle, uint dpi);
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll")]
@@ -417,6 +420,10 @@ public static class ClearWindowGeometryProbe
         result.Dpi = GetDpiForWindow(window);
         result.WindowStyle = unchecked((uint)GetWindowLongPtr(window, -16).ToInt64());
         result.ExtendedStyle = unchecked((uint)GetWindowLongPtr(window, -20).ToInt64());
+        if (!AdjustWindowRectExForDpi(ref result.SystemFrame, result.WindowStyle, false, 0, result.Dpi) ||
+            !AdjustWindowRectExForDpi(ref result.CaptionlessSystemFrame,
+                result.WindowStyle & ~0x00C00000u, false, 0, result.Dpi))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot inspect the system resize frame.");
         result.Maximized = IsZoomed(window);
         result.Minimized = IsIconic(window);
         result.Foreground = GetForegroundWindow() == window;
