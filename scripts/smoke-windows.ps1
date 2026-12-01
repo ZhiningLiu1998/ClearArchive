@@ -439,6 +439,8 @@ function Select-NativePath {
     }
     Save-Window $Screenshot -WindowHandle $handle
     Wait-For { [SmokeWindow]::GetForegroundWindow() -eq $handle } 'native chooser to be foreground' -Seconds 5
+    Save-NativeWindowFrame -WindowHandle $script:application.MainWindowHandle `
+        -Directory $EvidenceDirectory -Name "$Screenshot-parent-inactive"
     if (![SmokeWindow]::PostMessage([IntPtr]$chooser.Accept.WindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
         throw 'Cannot click the native chooser confirm button.'
     }
@@ -504,9 +506,11 @@ function Start-Application {
 }
 
 function Close-Application {
+    param([switch] $MaximizedCorner)
     if (!$script:application) { return }
     if (!$script:application.HasExited) {
-        $report.processes[$report.processes.Count - 1].closeInput = Close-NativeAppWindow $script:application
+        $report.processes[$report.processes.Count - 1].closeInput =
+            Close-NativeAppWindow $script:application -MaximizedCorner:$MaximizedCorner
     }
     if (!$script:application.WaitForExit(10000)) { throw 'Application did not exit cleanly within 10 seconds.' }
     $script:application.WaitForExit()
@@ -598,7 +602,7 @@ try {
         -ApplicationProcess $script:application -EvidenceDirectory $EvidenceDirectory `
         -CaptureWindow { param($name) Save-Window $name }
     Record-Check 'Empty window exposes Open and disables extraction'
-    Close-Application
+    Close-Application -MaximizedCorner
 
     Start-Application 'archive' $archive
     Get-ReadyControl 'ExtractAllButton' | Out-Null
@@ -679,6 +683,14 @@ try {
         Wait-For { (Get-EntryCount) -ge 5 } 'dark archive entries'
         Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '12-native-selection-dark'
         Save-RoundedControls 'dark'
+        if ($null -ne (Get-Control 'WindowMaximizeButton')) {
+            Save-NativeCaptionStates $script:application $EvidenceDirectory 'dark-normal'
+            Click-AppCaptionControl $script:application.MainWindowHandle $script:automation 'WindowMaximizeButton' 9
+            Wait-WindowVisualState $script:application.MainWindowHandle 'Maximized'
+            Save-NativeCaptionStates $script:application $EvidenceDirectory 'dark-maximized'
+            Click-AppCaptionControl $script:application.MainWindowHandle $script:automation 'WindowMaximizeButton' 9
+            Wait-WindowVisualState $script:application.MainWindowHandle 'Normal'
+        }
         $report.theme.liveProcessId = $script:application.Id
         Set-ReviewTheme -Dark $false | Out-Null
         Save-Window '13-live-theme-light'
