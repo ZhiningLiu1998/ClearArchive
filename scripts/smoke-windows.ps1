@@ -728,13 +728,19 @@ try {
         Wait-For { (Get-EntryCount) -ge 5 } 'dark archive entries'
         Select-ReviewEntry -SelectedName $chineseName -HoveredName $unicodeName -Screenshot '12-native-selection-dark'
         Save-RoundedControls 'dark'
-        if ($null -ne (Get-Control 'WindowMaximizeButton')) {
+        $darkWindow = [ClearWindowGeometryProbe]::Read($script:application.MainWindowHandle)
+        if ($darkWindow.ResizeEdges.Count -ne 0) {
+            $captionRoot = [Windows.Automation.AutomationElement]::FromHandle($script:application.MainWindowHandle)
+            Get-AppCaptionControl $captionRoot 'WindowMaximizeButton' | Out-Null
             Save-NativeCaptionStates $script:application $EvidenceDirectory 'dark-normal'
-            Click-AppCaptionControl $script:application.MainWindowHandle $script:automation 'WindowMaximizeButton' 9
+            Click-AppCaptionControl $script:application.MainWindowHandle $captionRoot 'WindowMaximizeButton' 9
             Wait-WindowVisualState $script:application.MainWindowHandle 'Maximized'
             Save-NativeCaptionStates $script:application $EvidenceDirectory 'dark-maximized'
-            Click-AppCaptionControl $script:application.MainWindowHandle $script:automation 'WindowMaximizeButton' 9
+            Click-AppCaptionControl $script:application.MainWindowHandle $captionRoot 'WindowMaximizeButton' 9
             Wait-WindowVisualState $script:application.MainWindowHandle 'Normal'
+            $report['darkCaptionStates'] = 'captured'
+        } else {
+            $report['darkCaptionStates'] = 'native system frame'
         }
         $report.theme.liveProcessId = $script:application.Id
         Set-ReviewTheme -Dark $false | Out-Null

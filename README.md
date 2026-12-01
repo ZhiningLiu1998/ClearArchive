@@ -79,9 +79,10 @@ The package is written to `artifacts/packages/ClearArchive-0.1.3-win-x64.zip`. T
 during development, use `dotnet run --project src/ClearArchive.App`.
 
 The **Windows build and test** workflow runs only when started manually, on a standard
-`windows-2022` runner, and keeps its artifacts for 3 days; it is meant for release candidates.
-To repeat only the packaged-app checks, start it with `package_run_id` set to an earlier
-successful run.
+`windows-2025` runner, and keeps its artifacts for 3 days; it is meant for release candidates.
+To repeat only the packaged-app checks, start it with `package_run_id` set to an earlier run that
+has completed and uploaded the `ClearArchive-win-x64-portable` package. That run's own checks
+need not have passed.
 
 UI changes follow the shared Clear design standard in [docs/DESIGN.md](docs/DESIGN.md).
 

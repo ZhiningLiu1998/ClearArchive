@@ -404,7 +404,18 @@ function Test-NativeWindowKeyboard {
             throw 'The empty-window fixture has no enabled Open button for the Alt+Space focus check.'
         }
         $openButton.SetFocus()
-        $record['systemMenuFocus'] = $openButton.Current.AutomationId
+        $focusTimer = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $openButton.Current.HasKeyboardFocus -and $focusTimer.Elapsed.TotalSeconds -lt 3) {
+            Start-Sleep -Milliseconds 100
+        }
+        $focusedBeforeMenu = [Windows.Automation.AutomationElement]::FocusedElement
+        $record['focusBeforeMenu'] = @{
+            targetHasFocus = $openButton.Current.HasKeyboardFocus
+            targetFocusable = $openButton.Current.IsKeyboardFocusable
+            reportedId = if ($null -ne $focusedBeforeMenu) { $focusedBeforeMenu.Current.AutomationId } else { $null }
+            reportedName = if ($null -ne $focusedBeforeMenu) { $focusedBeforeMenu.Current.Name } else { $null }
+        }
+        Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu-focus-before'
         $record['menuBefore'] = [ClearWindowGeometryProbe]::ReadMenuState($handle)
         [ClearWindowGeometryProbe]::KeyChord($handle, 0x12, 0x20) # Alt+Space
         $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -434,12 +445,19 @@ function Test-NativeWindowKeyboard {
         Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu' -IncludeResizeArea
         [ClearWindowGeometryProbe]::KeyChord($handle, 0, 0x1B)
         Wait-WindowVisualState $handle 'Normal'
-        $focusedAfterMenu = [Windows.Automation.AutomationElement]::FocusedElement
-        $record['focusAfterMenu'] = $focusedAfterMenu.Current.AutomationId
-        if ($record.focusAfterMenu -ne 'OpenButton') {
-            throw 'Dismissing the system menu did not preserve the Open button keyboard focus.'
+        $focusTimer.Restart()
+        while (([ClearWindowGeometryProbe]::SystemMenuVisible($handle) -or
+                -not $openButton.Current.HasKeyboardFocus) -and $focusTimer.Elapsed.TotalSeconds -lt 3) {
+            Start-Sleep -Milliseconds 100
         }
-        & $CaptureWindow 'window-system-menu-dismissed' | Out-Null
+        $focusedAfterMenu = [Windows.Automation.AutomationElement]::FocusedElement
+        $record['focusAfterMenu'] = @{
+            targetHasFocus = $openButton.Current.HasKeyboardFocus
+            reportedId = if ($null -ne $focusedAfterMenu) { $focusedAfterMenu.Current.AutomationId } else { $null }
+            reportedName = if ($null -ne $focusedAfterMenu) { $focusedAfterMenu.Current.Name } else { $null }
+            menu = [ClearWindowGeometryProbe]::ReadMenuState($handle)
+        }
+        Save-NativeWindowFrame $handle $EvidenceDirectory 'window-system-menu-dismissed'
         # The CI desktop uses English Windows; exercise the menu's own access keys.
         foreach ($action in @(
             @{ name = 'Maximize'; key = 0x58; state = 'Maximized' },
@@ -457,6 +475,12 @@ function Test-NativeWindowKeyboard {
             Wait-WindowVisualState $handle $action.state
             $record["menu$($action.name)"] = $true
             & $CaptureWindow "window-system-menu-$($action.name.ToLowerInvariant())" | Out-Null
+        }
+        if (-not $record.focusBeforeMenu.targetHasFocus) {
+            throw 'The Open button did not gain keyboard focus before the system-menu check.'
+        }
+        if (-not $record.focusAfterMenu.targetHasFocus -or ($record.focusAfterMenu.menu.Flags -band 12) -ne 0) {
+            throw 'Dismissing the system menu did not preserve the Open button keyboard focus.'
         }
         $record.status = 'passed'
     } catch {
@@ -663,6 +687,10 @@ function Get-AppCaptionHitAreas {
         if ($maximized) {
             # UIA may include the hidden sizing frame; only on-screen pixels can receive a real pointer.
             $workArea = [ClearWindowGeometryProbe]::WorkArea($WindowHandle)
+            if ($bounds.Left -lt $workArea.Left - 0.5 -or $bounds.Top -lt $workArea.Top - 0.5 -or
+                $bounds.Right -gt $workArea.Right + 0.5 -or $bounds.Bottom -gt $workArea.Bottom + 0.5) {
+                throw "$($caption.id) extends outside the maximized work area: UIA bounds $bounds."
+            }
             $visible.left = [Math]::Max($visible.left, $workArea.Left)
             $visible.top = [Math]::Max($visible.top, $workArea.Top)
             $visible.right = [Math]::Min($visible.right, $workArea.Right)
@@ -761,6 +789,10 @@ function Save-NativeCaptionStates {
             windowStateUnchanged = $true
         } | ConvertTo-Json -Depth 4 |
             Set-Content (Join-Path $directory 'cancelled-result.json') -Encoding utf8
+        [ClearWindowGeometryProbe]::MovePointer($point)
+        Start-Sleep -Milliseconds 180
+        Save-NativeWindowFrame $handle $directory 'hover-after-cancel'
+        [ClearWindowGeometryProbe]::MovePointer($cancelTo)
     }
     if (-not $before.Maximized) {
         $bounds = (Get-AppCaptionControl $root 'WindowCloseButton').Current.BoundingRectangle
@@ -842,6 +874,9 @@ function Test-NativeCaptionActions {
         $titlePoint = [ClearWindowGeometryProbe]::FindDragPoint($handle, 2)
         [ClearWindowGeometryProbe]::DoubleClick($titlePoint)
         Wait-WindowVisualState $handle 'Maximized'
+        Start-Sleep -Milliseconds 200
+        $record['maximizedAgainHitAreas'] = @(Get-AppCaptionHitAreas $handle $root)
+        & $CaptureWindow 'window-caption-maximized-again' | Out-Null
         $titlePoint = [ClearWindowGeometryProbe]::FindDragPoint($handle, 2)
         [ClearWindowGeometryProbe]::DoubleClick($titlePoint)
         Wait-WindowVisualState $handle 'Normal'
@@ -880,10 +915,24 @@ function Test-NativeCaptionActions {
             $taskbarGraphics.Dispose()
             $taskbarImage.Dispose()
         }
-        $position = $buttons[0].GetClickablePoint()
+        $buttonBounds = $buttons[0].Current.BoundingRectangle
+        $visibleButton = @{
+            left = [Math]::Max($buttonBounds.Left, $taskbarBounds.Left)
+            top = [Math]::Max($buttonBounds.Top, $taskbarBounds.Top)
+            right = [Math]::Min($buttonBounds.Right, $taskbarBounds.Right)
+            bottom = [Math]::Min($buttonBounds.Bottom, $taskbarBounds.Bottom)
+        }
+        if ($visibleButton.right -le $visibleButton.left -or $visibleButton.bottom -le $visibleButton.top) {
+            throw 'The matching taskbar button has no visible click area.'
+        }
+        $record['taskbarButtonBounds'] = @{
+            left = $buttonBounds.Left; top = $buttonBounds.Top; right = $buttonBounds.Right; bottom = $buttonBounds.Bottom
+        }
+        $record['taskbarVisibleButtonBounds'] = $visibleButton
         $point = [ClearWindowGeometryProbe+Point]::new()
-        $point.X = [int]$position.X
-        $point.Y = [int]$position.Y
+        $point.X = [int][Math]::Floor(($visibleButton.left + $visibleButton.right) / 2)
+        $point.Y = [int][Math]::Floor(($visibleButton.top + $visibleButton.bottom) / 2)
+        $record['taskbarClickPoint'] = $point
         [ClearWindowGeometryProbe]::Click($point, $false)
         Wait-WindowVisualState $handle 'Normal'
         $record.taskbarRestored = $true
