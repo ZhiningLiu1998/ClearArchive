@@ -91,9 +91,17 @@ public sealed class BackdropIntegrationTests
             Assert.False(frost.IsEnabled);
             Assert.Contains("contrast", reason.Text ?? "", StringComparison.OrdinalIgnoreCase);
             Assert.True(window.Backdrop.Preferred);
+            // On Windows the flyout is a window of its own; the headless host keeps it in the window's overlay.
+            // Either way both rows lie inside the surface that shows them.
             var popup = TopLevel.GetTopLevel(frost);
             Assert.NotNull(popup);
-            Assert.NotSame(window, popup);
+            foreach (var row in new Control[] { frost, reason })
+            {
+                var origin = row.TranslatePoint(default, popup);
+                Assert.NotNull(origin);
+                Assert.InRange(origin.Value.X, -0.5, popup.ClientSize.Width - row.Bounds.Width + 0.5);
+                Assert.InRange(origin.Value.Y, -0.5, popup.ClientSize.Height - row.Bounds.Height + 0.5);
+            }
             Capture(popup, "settings-restricted");
 
             // With no row that can take focus, the focused Settings button closes the flyout from the keyboard.

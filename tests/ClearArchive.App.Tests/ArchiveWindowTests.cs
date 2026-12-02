@@ -639,12 +639,16 @@ public sealed class ArchiveWindowTests
             var open = Control<Button>(window, "OpenButton");
             var search = Control<TextBox>(window, "SearchBox");
             var lightSurface = ColorOf(window.Background);
-            var lightButton = ColorOf(open.Background);
+            // With an archive open, Open is a push button: transparent, so its text and outline carry the theme.
+            Assert.Contains("push", open.Classes);
+            var lightButtonText = ColorOf(open.Foreground);
+            var lightButtonEdge = ColorOf(open.BorderBrush);
             var lightText = ColorOf(search.Foreground);
 
             SetTheme(window, true);
             Assert.NotEqual(lightSurface, ColorOf(window.Background));
-            Assert.NotEqual(lightButton, ColorOf(open.Background));
+            Assert.NotEqual(lightButtonText, ColorOf(open.Foreground));
+            Assert.NotEqual(lightButtonEdge, ColorOf(open.BorderBrush));
             Assert.NotEqual(lightText, ColorOf(search.Foreground));
             Assert.Same(selected, entries.SelectedItem);
             Assert.Equal(count, entries.ItemCount);
@@ -654,7 +658,8 @@ public sealed class ArchiveWindowTests
 
             SetTheme(window, false);
             Assert.Equal(lightSurface, ColorOf(window.Background));
-            Assert.Equal(lightButton, ColorOf(open.Background));
+            Assert.Equal(lightButtonText, ColorOf(open.Foreground));
+            Assert.Equal(lightButtonEdge, ColorOf(open.BorderBrush));
             Assert.Equal(lightText, ColorOf(search.Foreground));
             Assert.Same(selected, entries.SelectedItem);
             Assert.Equal(fixture.Destination, Control<TextBox>(window, "DestinationBox").Text);
