@@ -84,8 +84,10 @@ try {
         runtimeVersion = $runtimeVersion
         selfContained = $true
         applicationProductName = $applicationVersion.ProductName
+        applicationFileVersion = $applicationVersion.FileVersion
         launcherProductName = $launcherVersion.ProductName
         launcherDescription = $launcherVersion.FileDescription
+        launcherFileVersion = $launcherVersion.FileVersion
         sha256 = $hash.Hash.ToLowerInvariant()
         bytes = (Get-Item $package).Length
         createdUtc = [DateTimeOffset]::UtcNow.ToString('o')
