@@ -21,10 +21,10 @@ look through its folders, and extract everything or only the files you select.
 - After extracting, **Open folder** shows the destination in File Explorer.
 - Light and dark themes follow Windows.
 - On Windows 11 with a hardware graphics adapter, the toolbar and footer can show a frosted-glass
-  view of the windows behind; the file list stays solid. The **Frosted glass** button at the right
-  of the toolbar turns it off, and the choice is remembered. On Windows 10, with only a software
-  adapter (such as the Microsoft Basic Render Driver), or when the adapter cannot be read, the
-  window stays solid and the button is hidden; the saved choice is kept. High contrast,
+  view of the windows behind; the file list stays solid. **Frosted glass** in **Settings** (the gear
+  at the right of the toolbar) turns it off, and the choice is remembered. On Windows 10, with only a
+  software adapter (such as the Microsoft Basic Render Driver), or when the adapter cannot be read, the
+  window stays solid and Settings is hidden; the saved choice is kept. High contrast,
   transparency effects turned off, energy saver and remote sessions also keep it off. So far only
   the solid fallback has been checked, on a Windows virtual machine; the frosted effect and its
   performance on real hardware are not verified yet.

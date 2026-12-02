@@ -35,6 +35,9 @@ public partial class MainWindow : Window
     private bool _closeWhenIdle;
     private string? _outputFolder;
     private Control? _focusBeforeOperation;
+    // Summary items stand in columns an em space apart rather than joined by a symbol.
+    private const string ColumnGap = "\u2003";
+
     private string _summary = "";
     private bool _focusWasVisible;
     private SortColumn _sortColumn = SortColumn.Name;
@@ -52,7 +55,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowCorners.Attach(this);
         Backdrop = WindowBackdrop.Attach(this, "SurfaceListBrush", backdropSettings, backdropPolicy);
-        Backdrop.BindSwitch(FrostedGlassButton);
+        Backdrop.BindSwitch(FrostedGlassButton, FrostedGlassReason);
+        // Frosted glass is the only setting, so Settings shows only where the frost can work.
+        SettingsButton.Bind(IsVisibleProperty, FrostedGlassButton.GetObservable(IsVisibleProperty));
         _sortHeaders = new()
         {
             [SortColumn.Name] = (SortNameButton, SortNameIcon),
@@ -208,9 +213,9 @@ public partial class MainWindow : Window
         Title = $"{Path.GetFileName(contents.Path)} - ClearArchive";
         DestinationBox.Text = DefaultDestination(contents.Path, root);
         Navigate(root);
-        _summary = $"{contents.Format} · {Format.Count(root.FileCount, "file")}";
+        _summary = $"{contents.Format}{ColumnGap}{Format.Count(root.FileCount, "file")}";
         if (root.Size > 0)
-            _summary += $" · {Format.Size(root.Size)}";
+            _summary += $"{ColumnGap}{Format.Size(root.Size)}";
         SetStatus("");
         FocusEntries(null, NavigationMethod.Unspecified);
     }
@@ -727,22 +732,17 @@ public partial class MainWindow : Window
         if (!busy)
         {
             var scope = query.Length > 0 ? Format.Count(count, "result") : _summary;
-            SummaryText.Text = !open ? "" : selected > 0 ? $"{scope} · {selected:N0} selected" : scope;
+            SummaryText.Text = !open ? "" : selected > 0 ? $"{scope}{ColumnGap}{selected:N0} selected" : scope;
         }
 
-        var (icon, title, detail) =
-            prompting || busy ? (null, "", "") :
-            !open ? ("IconArchive", "Drop an archive to open it", "ZIP, 7z, RAR, TAR, GZip, BZip2 or XZ") :
-            count > 0 ? (null, "", "") :
-            query.Length > 0 ? ("IconSearchLarge", "No results", $"Nothing in this folder matches “{query}”.") :
-            ("IconFolder", "This folder is empty", "");
-        EmptyState.IsVisible = title.Length > 0;
+        var empty =
+            prompting || busy || (open && count > 0) ? "" :
+            !open ? "Drop an archive to open it" :
+            query.Length > 0 ? "No results" :
+            "This folder is empty";
+        EmptyStateText.Text = empty;
+        EmptyStateText.IsVisible = empty.Length > 0;
         DropZone.IsVisible = !open && !busy && !prompting;
-        EmptyStateTitle.Text = title;
-        EmptyStateDetail.Text = detail;
-        EmptyStateDetail.IsVisible = detail.Length > 0;
-        if (icon is not null)
-            EmptyStateIcon.Data = (Geometry)this.FindResource(icon)!;
     }
 
     private async Task PickArchiveAsync()

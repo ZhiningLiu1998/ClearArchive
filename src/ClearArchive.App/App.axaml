@@ -10,18 +10,12 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="FieldBrush" Color="#E8E8ED" />
-          <SolidColorBrush x:Key="FieldHoverBrush" Color="#E1E1E7" />
-          <SolidColorBrush x:Key="FieldFocusBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="FolderBrush" Color="#4C8DFF" />
+          <SolidColorBrush x:Key="FieldBrush" Color="#ECECEC" />
           <SolidColorBrush x:Key="DropZoneBrush" Color="#33000000" />
           <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="FieldBrush" Color="#2A2A2E" />
-          <SolidColorBrush x:Key="FieldHoverBrush" Color="#303035" />
-          <SolidColorBrush x:Key="FieldFocusBrush" Color="#1C1C1F" />
-          <SolidColorBrush x:Key="FolderBrush" Color="#6FA2FF" />
+          <SolidColorBrush x:Key="FieldBrush" Color="#3A3A3A" />
           <SolidColorBrush x:Key="DropZoneBrush" Color="#38FFFFFF" />
           <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
         </ResourceDictionary>
@@ -32,11 +26,9 @@
       <StreamGeometry x:Key="IconFolder">M2.75,5.75 A1,1 0 0 1 3.75,4.75 H7.25 L8.75,6.25 H16.25 A1,1 0 0 1 17.25,7.25 V14.25 A1,1 0 0 1 16.25,15.25 H3.75 A1,1 0 0 1 2.75,14.25 Z</StreamGeometry>
       <StreamGeometry x:Key="IconFolderFill">M2,5 A1,1 0 0 1 3,4 H7.5 L9.5,6 H17 A1,1 0 0 1 18,7 V15 A1,1 0 0 1 17,16 H3 A1,1 0 0 1 2,15 Z</StreamGeometry>
       <StreamGeometry x:Key="IconDocument">M5.75,2.75 H11.25 L15.25,6.75 V16.25 A1,1 0 0 1 14.25,17.25 H5.75 A1,1 0 0 1 4.75,16.25 V3.75 A1,1 0 0 1 5.75,2.75 Z M11.25,2.75 V6.75 H15.25</StreamGeometry>
-      <StreamGeometry x:Key="IconArchive">M3.75,3.75 H16.25 A1,1 0 0 1 17.25,4.75 V7.25 H2.75 V4.75 A1,1 0 0 1 3.75,3.75 Z M4.25,7.25 V15.25 A1,1 0 0 0 5.25,16.25 H14.75 A1,1 0 0 0 15.75,15.25 V7.25 M8.25,10.25 H11.75</StreamGeometry>
       <StreamGeometry x:Key="IconArrowUp">M9.75,16.25 V4.75 M5.25,9.25 L9.75,4.75 L14.25,9.25</StreamGeometry>
       <StreamGeometry x:Key="IconLock">M5.25,8.75 H14.75 A1,1 0 0 1 15.75,9.75 V15.25 A1,1 0 0 1 14.75,16.25 H5.25 A1,1 0 0 1 4.25,15.25 V9.75 A1,1 0 0 1 5.25,8.75 Z M6.75,8.75 V6.25 A3.25,3.25 0 0 1 13.25,6.25 V8.75</StreamGeometry>
       <StreamGeometry x:Key="IconDropIn">M9.75,3.25 V11.75 M6.25,8.25 L9.75,11.75 L13.25,8.25 M3.75,12.75 V15.25 A1,1 0 0 0 4.75,16.25 H14.75 A1,1 0 0 0 15.75,15.25 V12.75</StreamGeometry>
-      <StreamGeometry x:Key="IconSearchLarge">M8.75,3.25 A5.5,5.5 0 1 1 8.75,14.25 A5.5,5.5 0 1 1 8.75,3.25 Z M12.75,12.75 L16.75,16.75</StreamGeometry>
       <StreamGeometry x:Key="IconCheckCircle">M2.75,10 A7.25,7.25 0 1 1 17.25,10 A7.25,7.25 0 1 1 2.75,10 Z M6.75,10.25 L8.9,12.4 L13.25,7.75</StreamGeometry>
       <!-- 16-unit grid -->
       <StreamGeometry x:Key="IconArchiveSmall">M3.25,2.75 H12.75 A1,1 0 0 1 13.75,3.75 V5.75 H2.25 V3.75 A1,1 0 0 1 3.25,2.75 Z M3.25,5.75 V12.25 A1,1 0 0 0 4.25,13.25 H11.75 A1,1 0 0 0 12.75,12.25 V5.75 M6.5,8.25 H9.5</StreamGeometry>
@@ -51,7 +43,9 @@
   <Application.Styles>
     <StyleInclude Source="/Styles/ClearFoundation.axaml" />
 
-    <!-- Text fields: filled, accent border while focused; disabled drops the fill. -->
+    <!-- Text fields: the control fill with a hairline; the line strengthens under the pointer and is accent
+         while the field has focus. Disabled fields keep that look at 40 %. Placeholders and the search glyph
+         use the chrome secondary tone, which keeps 4.5:1 on the fill. -->
     <Style Selector="TextBox.field">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Height" Value="32" />
@@ -59,36 +53,33 @@
       <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="{DynamicResource FieldHoverBrush}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
     </Style>
     <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="{DynamicResource FieldFocusBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <!-- Disabled fields lose their fill and keep a hairline, like disabled buttons. -->
     <Style Selector="TextBox.field:disabled /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
     </Style>
     <Style Selector="TextBox.field:disabled">
-      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="TextBox.field /template/ TextBlock#PART_Watermark, TextBox.field /template/ TextBlock#PART_FloatingWatermark">
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-    </Style>
-    <Style Selector="TextBox.field:disabled /template/ TextBlock#PART_Watermark, TextBox.field:disabled /template/ TextBlock#PART_FloatingWatermark">
-      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryBrush}" />
     </Style>
     <!-- The clear and reveal buttons inside a field take the icon button states (DESIGN.md) instead of
-         Fluent's square accent fill: a radius 6 highlight 3 px inside the field's border. The negative left
-         margin moves the button into the text padding, so the text keeps its width. -->
+         Fluent's square accent fill: a compact radius 5 highlight 3 px inside the field's border. The negative
+         left margin moves the button into the text padding, so the text keeps its width. -->
     <Style Selector="TextBox.field ContentPresenter > Button, TextBox.field ContentPresenter > ToggleButton">
       <Setter Property="Width" Value="34" />
       <Setter Property="Height" Value="24" />
@@ -96,7 +87,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBox.field ContentPresenter > Button /template/ ContentPresenter, TextBox.field ContentPresenter > ToggleButton /template/ ContentPresenter">
-      <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+      <Setter Property="CornerRadius" Value="{StaticResource CompactCornerRadius}" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -115,7 +106,7 @@
       <Setter Property="Background" Value="{DynamicResource FillPressedBrush}" />
     </Style>
     <Style Selector="TextBox.field ContentPresenter > ToggleButton:checked PathIcon">
-      <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
     <!-- Fluent's clear button with the shared IconClose, which the banners' dismiss button also uses;
          shown under the same conditions as Fluent's. The glyph keeps one color in every state, like
@@ -132,14 +123,12 @@
       </Setter>
     </Style>
     <Style Selector="c|Icon.field-icon">
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-    </Style>
-    <Style Selector="c|Icon.field-icon.disabled">
-      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryBrush}" />
     </Style>
 
     <Style Selector="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="CornerRadius" Value="4" />
     </Style>
   </Application.Styles>
 </Application>

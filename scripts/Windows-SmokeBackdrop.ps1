@@ -31,7 +31,7 @@ function Invoke-ArchiveBackdropComparison {
             # The app-drawn caption occupies the first 32 DIPs of the client area; sample the toolbar below it.
             $toolbarOffset = if ($null -ne $captionButton -and -not $captionButton.Current.IsOffscreen) { 32 } else { 0 }
             $report.opaqueSurface = Assert-BackdropOpaqueSurface -EvidenceDirectory $backdropEvidence `
-                -ExpectedColor '#F5F5F7' -Edge top -Dpi $observed.dpi -TopOffset $toolbarOffset
+                -ExpectedColor '#E8E8EA' -Edge top -Dpi $observed.dpi -TopOffset $toolbarOffset
         }
     }
     $report.backdropChecks.Add(@{

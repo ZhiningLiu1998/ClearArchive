@@ -62,7 +62,7 @@ internal static class UiDriver
         Assert.Fail(failure);
     }
 
-    public static void Capture(Window window, string name)
+    public static void Capture(TopLevel window, string name)
     {
         var directory = Environment.GetEnvironmentVariable("CLEARARCHIVE_TEST_ARTIFACTS");
         if (string.IsNullOrWhiteSpace(directory))

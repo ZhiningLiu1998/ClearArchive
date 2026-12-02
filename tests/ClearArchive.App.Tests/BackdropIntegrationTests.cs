@@ -1,6 +1,8 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Clear.Appearance;
 using ClearArchive.Core;
@@ -60,6 +62,53 @@ public sealed class BackdropIntegrationTests
         finally
         {
             completion.TrySetCanceled();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public void SettingsShowsTheSwitchAndWhyASystemSettingTurnsItOff()
+    {
+        var policy = new MutablePolicy { Availability = BackdropAvailability.HighContrast };
+        var window = new MainWindow(new TestArchiveService(), backdropPolicy: policy) { Width = 480, Height = 380 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var settings = Control<Button>(window, "SettingsButton");
+            Assert.Equal("Settings", AutomationProperties.GetName(settings));
+
+            Click(window, settings);
+            Dispatcher.UIThread.RunJobs();
+            var flyout = Assert.IsType<Flyout>(settings.Flyout);
+            Assert.True(flyout.IsOpen);
+            var frost = Control<ToggleButton>(window, "FrostedGlassButton");
+            var reason = Control<TextBlock>(window, "FrostedGlassReason");
+            Assert.True(frost.IsEffectivelyVisible && reason.IsEffectivelyVisible);
+            Assert.True(frost.Bounds.Width > 0 && reason.Bounds.Height > 0);
+            Assert.Equal("Frosted glass", AutomationProperties.GetName(frost));
+            Assert.False(frost.IsEnabled);
+            Assert.Contains("contrast", reason.Text ?? "", StringComparison.OrdinalIgnoreCase);
+            Assert.True(window.Backdrop.Preferred);
+            var popup = TopLevel.GetTopLevel(frost);
+            Assert.NotNull(popup);
+            Assert.NotSame(window, popup);
+            Capture(popup, "settings-restricted");
+
+            // With no row that can take focus, the focused Settings button closes the flyout from the keyboard.
+            Assert.True(settings.IsFocused);
+            Press(window, PhysicalKey.Space);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+
+            policy.Availability = BackdropAvailability.Unsupported;
+            window.Backdrop.Refresh();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(settings.IsVisible);
+        }
+        finally
+        {
             window.Close();
             Dispatcher.UIThread.RunJobs();
         }
