@@ -471,7 +471,7 @@
                 AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
           <c:Icon Data="{StaticResource IconSettings}" />
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="settings">
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="settings" ShowMode="Transient">
               <StackPanel Width="260">
                 <ToggleButton Name="FrostedGlassButton" Classes="row" Theme="{StaticResource ClearSwitchRow}"
                               Content="Frosted glass" AutomationProperties.AutomationId="FrostedGlassButton" />

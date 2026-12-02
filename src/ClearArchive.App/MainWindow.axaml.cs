@@ -58,6 +58,15 @@ public partial class MainWindow : Window
         Backdrop.BindSwitch(FrostedGlassButton, FrostedGlassReason);
         // Frosted glass is the only setting, so Settings shows only where the frost can work.
         SettingsButton.Bind(IsVisibleProperty, FrostedGlassButton.GetObservable(IsVisibleProperty));
+        // Opening Settings focuses the switch when it can take focus; otherwise focus stays on the gear, which
+        // closes Settings with Escape, Space or Enter. The flyout's own focusing would pass focus on to the
+        // window's next control when the popup is hosted inside the window.
+        if (SettingsButton.Flyout is { } settings)
+            settings.Opened += (_, _) =>
+            {
+                if (FrostedGlassButton.IsEffectivelyEnabled)
+                    FrostedGlassButton.Focus();
+            };
         _sortHeaders = new()
         {
             [SortColumn.Name] = (SortNameButton, SortNameIcon),

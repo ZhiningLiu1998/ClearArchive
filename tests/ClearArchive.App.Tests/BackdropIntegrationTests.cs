@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -104,9 +105,26 @@ public sealed class BackdropIntegrationTests
             }
             Capture(popup, "settings-restricted");
 
-            // With no row that can take focus, the focused Settings button closes the flyout from the keyboard.
-            Assert.True(settings.IsFocused);
-            Press(window, PhysicalKey.Space);
+            // The disabled switch cannot take focus, so focus stays on the gear in every popup host, and Escape
+            // closes Settings from there. Then Settings opens and closes again by pointer and by keyboard.
+            var focused = window.FocusManager?.GetFocusedElement();
+            Assert.False(frost.IsFocused);
+            Assert.True(settings.IsFocused, $"Opening Settings moved focus to {(focused as Control)?.Name ?? focused?.GetType().Name ?? "nothing"}.");
+            Press(window, PhysicalKey.Escape);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+            Assert.False(Control<Border>(window, "PasswordPanel").IsVisible);
+
+            Click(window, settings);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            Click(window, settings);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+            Click(window, settings);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            Press(window, PhysicalKey.Escape);
             Dispatcher.UIThread.RunJobs();
             Assert.False(flyout.IsOpen);
 
