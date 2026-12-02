@@ -393,7 +393,7 @@ function Test-SamePath {
 }
 
 function Confirm-PackageProvenance {
-    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $work 'app/ClearArchive.dll')).ProductVersion
+    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $work 'app/LarryZip.dll')).ProductVersion
     $report.provenance.packageProductVersion = $version
     if ($version -match '\+([0-9a-f]{40})(?:\.|$)') { $report.provenance.packageCommit = $Matches[1] }
     if ($ExpectedPackageCommit -and $report.provenance.packageCommit -ne $ExpectedPackageCommit) {
@@ -522,7 +522,7 @@ function Close-Explorer {
 function Start-Application {
     param([string] $Name, [string] $ArchivePath = '')
     $options = @{
-        FilePath = (Join-Path $work 'app/ClearArchive.exe')
+        FilePath = (Join-Path $work 'app/LarryZip.exe')
         WorkingDirectory = (Join-Path $work 'app')
         PassThru = $true
         RedirectStandardOutput = (Join-Path $EvidenceDirectory "$Name.stdout.log")
@@ -600,7 +600,7 @@ function Save-AutomationTree {
 . (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
 . (Join-Path $PSScriptRoot 'Windows-BackdropReference.ps1')
 . (Join-Path $PSScriptRoot 'Windows-WindowGeometry.ps1')
-$backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'ClearArchive' } else { $null }
+$backdropSettingsSnapshot = if ($CheckBackdrop) { Backup-BackdropSettings 'LarryZip' } else { $null }
 
 try {
     New-Item -ItemType Directory -Path $work -Force | Out-Null
@@ -757,7 +757,7 @@ try {
         Invoke-ArchiveBackdropPersistence
         $originalBackdrop = Get-Content "$EvidenceDirectory/backdrop-light/backdrop.json" -Raw | ConvertFrom-Json
         $report.reportedBackdropState = Invoke-BackdropStateProbe `
-            -ApplicationDirectory (Join-Path $work 'app') -ApplicationName ClearArchive `
+            -ApplicationDirectory (Join-Path $work 'app') -ApplicationName LarryZip `
             -EvidenceDirectory "$EvidenceDirectory/reported-backdrop-state" `
             -ExpectedPackageCommit $ExpectedPackageCommit -OriginalWindowEnvironment $originalBackdrop.windowEnvironment `
             -ExpectOpaque:($report.backdropStatus -eq 'unsupported')

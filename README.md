@@ -1,14 +1,14 @@
-# ClearArchive
+# LarryZip
 
-ClearArchive is a small archive browser and extractor for Windows 10 and 11 (x64). Open an archive,
+LarryZip is a small archive browser and extractor for Windows 10 and 11 (x64). Open an archive,
 look through its folders, and extract everything or only the files you select.
 
 ## Features
 
 - Open an archive with **Open…** (Ctrl+O), by dropping it on the window, or from the command line:
-  `ClearArchive.exe path\to\archive.zip`.
+  `LarryZip.exe path\to\archive.zip`.
 - Browse folders with the breadcrumb bar, **Up**, Enter and Backspace. Double-clicking a file does
-  nothing: ClearArchive never runs or opens files from an archive.
+  nothing: LarryZip never runs or opens files from an archive.
 - Search names in the current folder and its subfolders. Sort by name, size, packed size or
   modification date.
 - Extract all files, or only the selected files and folders. The destination defaults to a folder
@@ -46,6 +46,8 @@ Not supported: split (multi-volume) archives and concatenated GZip or XZ streams
 methods and encryption variants have not been tested. Symbolic and hard links are listed but never
 created: extraction skips them and reports how many were skipped.
 
+The main differences from 7-Zip are listed in [docs/7ZIP-COMPARISON.md](docs/7ZIP-COMPARISON.md).
+
 ## Keyboard
 
 | Key | Action |
@@ -60,10 +62,18 @@ created: extraction skips them and reports how many were skipped.
 
 ## Download and run
 
-Download `ClearArchive-<version>-win-x64.zip` from the
-[Releases](https://github.com/ZhiningLiu1998/ClearArchive/releases) page, extract it to any folder and
-run `ClearArchive.exe`. The package includes the .NET runtime and needs no installation or
+The latest release is v0.1.2 on the [Releases](https://github.com/ZhiningLiu1998/LarryZip/releases)
+page. It was published before the rename: download `ClearArchive-0.1.2-win-x64.zip`, extract it to any
+folder and run `ClearArchive.exe`. The package includes the .NET runtime and needs no installation or
 administrator rights. It is not code-signed, so Windows SmartScreen may warn the first time it runs.
+
+Packages with the new name, from version 0.1.4, are built by the manually started Windows workflow
+(see [Build from source](#build-from-source)) and kept as workflow artifacts for 3 days; none has been
+released yet.
+
+Upgrading from ClearArchive: while `%LOCALAPPDATA%\LarryZip\settings.json` does not exist, LarryZip
+reads the frosted glass choice from `%LOCALAPPDATA%\ClearArchive\settings.json`, if an earlier test
+build saved one. It never changes or deletes the old file.
 
 ## Build from source
 
@@ -75,18 +85,18 @@ pwsh -File scripts/test.ps1
 pwsh -File scripts/publish-windows.ps1
 ```
 
-The package is written to `artifacts/packages/ClearArchive-0.1.3-win-x64.zip`. To run the app
-during development, use `dotnet run --project src/ClearArchive.App`.
+The package is written to `artifacts/packages/LarryZip-0.1.4-win-x64.zip`. To run the app
+during development, use `dotnet run --project src/LarryZip.App`.
 
 The **Windows build and test** workflow runs only when started manually, on a standard
 `windows-2025` runner, and keeps its artifacts for 3 days; it is meant for release candidates.
 To repeat only the packaged-app checks, start it with `package_run_id` set to an earlier run that
-has completed and uploaded the `ClearArchive-win-x64-portable` package. That run's own checks
+has completed and uploaded the `LarryZip-win-x64-portable` package. That run's own checks
 need not have passed.
 
-UI changes follow the shared Clear design standard in [docs/DESIGN.md](docs/DESIGN.md).
+UI changes follow the shared Larry design standard in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
-ClearArchive is licensed under the GNU General Public License v3.0 or later; see `LICENSE`.
+LarryZip is licensed under the GNU General Public License v3.0 or later; see `LICENSE`.
 Third-party components and their licenses are listed in `THIRD_PARTY_NOTICES.md`.
