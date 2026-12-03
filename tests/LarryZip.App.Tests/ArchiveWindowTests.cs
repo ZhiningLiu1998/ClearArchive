@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LarryZip.Core;
 using Xunit;
 using static LarryZip.App.Tests.UiDriver;
@@ -30,6 +31,7 @@ public sealed class ArchiveWindowTests
             Assert.False(Control<Button>(window, "ExtractSelectedButton").IsEffectivelyEnabled);
             Assert.Empty(Control<ListBox>(window, "EntryList").Items);
             Assert.False(Control<CheckBox>(window, "OverwriteCheckBox").IsChecked);
+            AssertBrandRow(window);
             Capture(window, dark ? "empty-dark" : "empty");
             return Task.CompletedTask;
         });
@@ -553,6 +555,7 @@ public sealed class ArchiveWindowTests
                 Assert.True(origin.X + control.Bounds.Width <= window.ClientSize.Width + 1, $"{name} is clipped horizontally.");
                 Assert.True(origin.Y + control.Bounds.Height <= window.ClientSize.Height + 1, $"{name} is clipped vertically.");
             }
+            AssertBrandRow(window);
             Type(window, "SearchBox", "notes");
             Assert.Single(Control<ListBox>(window, "EntryList").Items);
             Capture(window, "small-window");
@@ -709,6 +712,45 @@ public sealed class ArchiveWindowTests
         }
         Assert.Fail($"Tab navigation did not reach {target.Name}.");
     }
+
+    // The brand row is the window's first line, the app's icon and name above the toolbar; the icon lines up with
+    // the toolbar's first button.
+    private static void AssertBrandRow(MainWindow window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var row = Control<Border>(window, "BrandRow");
+        Assert.True(row.IsEffectivelyVisible, "The brand row is hidden.");
+        // Measured from the window's content, which an app-drawn title bar and frame inset.
+        var content = WindowBounds(Control<Grid>(window, "Root"), window);
+        var bounds = WindowBounds(row, window);
+        Assert.InRange(bounds.Top - content.Top, -0.5, 0.5);
+        Assert.InRange(bounds.Left - content.Left, -0.5, 0.5);
+        Assert.InRange(bounds.Width - content.Width, -0.5, 0.5);
+        var logo = Assert.Single(row.GetVisualDescendants().OfType<Image>());
+        var name = Assert.Single(row.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Equal("LarryZip", name.Text);
+        Assert.True(logo.Source is { Size.Width: >= 22 }, "The brand icon did not load at its full size.");
+        var logoBounds = WindowBounds(logo, window);
+        Assert.True(bounds.Contains(logoBounds) && bounds.Contains(WindowBounds(name, window)),
+            "The brand icon or name leaves its row.");
+        var open = WindowBounds(Control<Button>(window, "OpenButton"), window);
+        Assert.True(open.Top >= bounds.Bottom - 0.5, "The brand row covers the toolbar.");
+        Assert.InRange(logoBounds.Left - open.Left, -0.5, 0.5);
+        // An app-drawn title bar (Windows 10, software rendering, CLEAR_TEST_APP_FRAME=1) keeps only the drag area
+        // and the window buttons; the brand row names the window.
+        var titleBar = window.GetVisualDescendants().OfType<Grid>().FirstOrDefault(grid => grid.Name == "PART_TitleBar");
+        if (titleBar is not null && window.WindowState != WindowState.FullScreen)
+        {
+            Assert.DoesNotContain(titleBar.GetVisualDescendants(),
+                part => (part is Image or TextBlock) && part.IsEffectivelyVisible);
+            Assert.Contains(titleBar.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == "WindowCloseButton" && button.IsEffectivelyVisible);
+        }
+    }
+
+    private static Rect WindowBounds(Control control, Window window) =>
+        new(control.TranslatePoint(new Point(), window)
+            ?? throw new InvalidOperationException($"{control.Name} is not inside the window."), control.Bounds.Size);
 
     private static void SetTheme(Window window, bool dark)
     {

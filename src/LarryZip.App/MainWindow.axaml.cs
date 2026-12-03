@@ -381,6 +381,18 @@ public partial class MainWindow : Window
             OpenFolder(row, method);
     }
 
+    // The brand row moves the window as its title bar does; a double click maximizes or restores it.
+    private void OnBrandPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        if (e.ClickCount == 2)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else
+            BeginMoveDrag(e);
+        e.Handled = true;
+    }
+
     private void OnBreadcrumbClick(object? sender, RoutedEventArgs e)
     {
         if (e.Source is Control { DataContext: Crumb crumb } && crumb.Folder != _folder)

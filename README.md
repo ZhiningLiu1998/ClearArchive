@@ -20,7 +20,7 @@ look through its folders, and extract everything or only the files you select.
   unfinished file is removed.
 - After extracting, **Open folder** shows the destination in File Explorer.
 - Light and dark themes follow Windows.
-- On Windows 11 with a hardware graphics adapter, the toolbar and footer can show a frosted-glass
+- On Windows 11 with a hardware graphics adapter, the top rows and footer can show a frosted-glass
   view of the windows behind; the file list stays solid. **Frosted glass** in **Settings** (the gear
   at the right of the toolbar) turns it off, and the choice is remembered. On Windows 10, with only a
   software adapter (such as the Microsoft Basic Render Driver), or when the adapter cannot be read, the

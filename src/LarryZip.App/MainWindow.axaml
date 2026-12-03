@@ -5,6 +5,7 @@
         x:Class="LarryZip.App.MainWindow"
         Title="LarryZip"
         Icon="/Assets/LarryZip.ico"
+        Classes="brandRow"
         Width="900" Height="600" MinWidth="480" MinHeight="380"
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
@@ -138,8 +139,8 @@
   </Window.Resources>
 
   <Window.Styles>
-    <!-- Chrome: the toolbar and the footer, parted from the list by their fill alone. Secondary text and glyphs
-         on them use the chrome secondary tone. -->
+    <!-- Chrome: the brand row, the toolbar and the footer, parted from the list by their fill alone. Secondary
+         text and glyphs on them use the chrome secondary tone. -->
     <Style Selector="Border.chrome">
       <Setter Property="Background" Value="{DynamicResource SurfaceBaseBrush}" />
       <Setter Property="Padding" Value="16,8" />
@@ -153,7 +154,15 @@
     <Style Selector="Grid.compact Border.footer">
       <Setter Property="Padding" Value="12,12" />
     </Style>
-    <!-- Frosted glass: only the toolbar and the footer take the system backdrop; the list stays opaque. -->
+    <!-- The brand row: chrome at its own height, inset like the toolbar. -->
+    <Style Selector="Border.brand">
+      <Setter Property="Height" Value="{StaticResource BrandRowHeight}" />
+      <Setter Property="Padding" Value="16,0" />
+    </Style>
+    <Style Selector="Grid.compact Border.brand">
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <!-- Frosted glass: only the chrome takes the system backdrop; the list stays opaque. -->
     <Style Selector=":is(Window).glass Border.chrome">
       <Setter Property="Background" Value="{DynamicResource GlassBaseBrush}" />
     </Style>
@@ -417,8 +426,16 @@
     </Style>
   </Window.Styles>
 
-  <Grid Name="Root" RowDefinitions="Auto,*,Auto,Auto">
-    <Border Classes="chrome">
+  <Grid Name="Root" RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <!-- The brand on a line of its own under the title bar, on the toolbar's chrome; it moves the window. -->
+    <Border Name="BrandRow" Classes="chrome brand" PointerPressed="OnBrandPointerPressed">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Image Classes="brand" Source="/Assets/LarryZip.ico" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <TextBlock Classes="brand" Text="LarryZip" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="1" Classes="chrome">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <Button Name="OpenButton" Classes="push"
                 AutomationProperties.AutomationId="OpenButton"
@@ -483,7 +500,7 @@
       </Grid>
     </Border>
 
-    <Grid Name="ContentArea" Grid.Row="1" RowDefinitions="Auto,*">
+    <Grid Name="ContentArea" Grid.Row="2" RowDefinitions="Auto,*">
       <Border Name="ListHeader" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1">
         <Grid Classes="columns" ColumnDefinitions="30,*,Auto,Auto,Auto">
           <Button Name="SortNameButton" Theme="{StaticResource HeaderCellTheme}" Grid.Column="1" Classes="header"
@@ -597,7 +614,7 @@
       </Border>
     </Grid>
 
-    <Border Name="StatusBanner" Grid.Row="2" IsVisible="False">
+    <Border Name="StatusBanner" Grid.Row="3" IsVisible="False">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto">
         <c:Icon Name="StatusIcon" Margin="0,0,10,0" VerticalAlignment="Center" />
         <TextBlock Name="StatusText" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2"
@@ -619,7 +636,7 @@
       </Grid>
     </Border>
 
-    <Border Name="Footer" Grid.Row="3" Classes="chrome footer" IsVisible="False">
+    <Border Name="Footer" Grid.Row="4" Classes="chrome footer" IsVisible="False">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
         <Label Content="E_xtract to" Target="{Binding #DestinationBox}" VerticalAlignment="Center"
                Padding="0" Margin="0,0,10,0" Foreground="{DynamicResource ChromeSecondaryBrush}"
