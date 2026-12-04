@@ -41,4 +41,21 @@ function Assert-BuildSpace {
     if ($free -lt 1GB) {
         throw 'At least 1 GiB of free disk space is needed for restore, build, and packaging.'
     }
+    do {
+        $availableMemory = $null
+        if ($env:OS -eq 'Windows_NT') {
+            $availableMemory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
+        } elseif (Test-Path '/proc/meminfo') {
+            $line = Get-Content '/proc/meminfo' | Where-Object { $_ -match '^MemAvailable:' }
+            $availableMemory = [long](($line -split '\s+')[1]) * 1KB
+        }
+        $waiting = $null -ne $availableMemory -and $availableMemory -lt 2GB
+        if ($waiting) {
+            Write-Host 'Waiting for 2 GiB of available memory before building.'
+            Start-Sleep -Seconds 30
+        }
+    } while ($waiting)
+    if ($null -ne $availableMemory) {
+        Write-Host ("Available memory: {0:N1} GiB. Estimated build peak: 2 GiB." -f ($availableMemory / 1GB))
+    }
 }

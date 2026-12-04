@@ -66,14 +66,10 @@ The main differences from 7-Zip are listed in [docs/7ZIP-COMPARISON.md](docs/7ZI
 
 ## Download and run
 
-The latest release is v0.1.2 on the [Releases](https://github.com/ZhiningLiu1998/NoZip/releases)
-page. It was published before the rename: download `ClearArchive-0.1.2-win-x64.zip`, extract it to any
-folder and run `ClearArchive.exe`. The package includes the .NET runtime and needs no installation or
-administrator rights. It is not code-signed, so Windows SmartScreen may warn the first time it runs.
-
-Packages with the new name, from version 0.2.0, are built by the manually started Windows workflow
-(see [Build from source](#build-from-source)) and kept as workflow artifacts for 3 days; none has been
-released yet.
+Download `NoZip-<version>-win-x64.zip` from the
+[Releases](https://github.com/ZhiningLiu1998/NoZip/releases) page, extract it to any folder and run
+`NoZip.exe`. The package includes the .NET runtime and needs no installation or administrator rights.
+It is not code-signed, so Windows SmartScreen may warn the first time it runs.
 
 Upgrading from LarryZip or ClearArchive: while `%LOCALAPPDATA%\NoZip\settings.json` does not exist,
 NoZip reads its settings from `%LOCALAPPDATA%\LarryZip\settings.json`, or, when that does not exist
@@ -90,8 +86,8 @@ pwsh -File scripts/test.ps1
 pwsh -File scripts/publish-windows.ps1
 ```
 
-The package is written to `artifacts/packages/NoZip-0.2.0-win-x64.zip`. To run the app
-during development, use `dotnet run --project src/NoZip.App`.
+The package is written to `artifacts/packages/NoZip-<version>-win-x64.zip`, with the version from
+`Directory.Build.props`. To run the app during development, use `dotnet run --project src/NoZip.App`.
 
 The **Windows build and test** workflow runs only when started manually, on a standard
 `windows-2025` runner, and keeps its artifacts for 3 days; it is meant for release candidates.
