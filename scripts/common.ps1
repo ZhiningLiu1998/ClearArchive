@@ -24,7 +24,7 @@ function Invoke-DotNet {
         finishedUtc = [DateTimeOffset]::UtcNow.ToString('o')
         exitCode = $code
         log = $logPath
-        uiArtifacts = $env:LARRYZIP_TEST_ARTIFACTS
+        uiArtifacts = $env:NOZIP_TEST_ARTIFACTS
     } | ConvertTo-Json -Compress | Add-Content -Path (Join-Path $LogDirectory 'commands.jsonl') -Encoding utf8
 
     if ($code -ne 0) {

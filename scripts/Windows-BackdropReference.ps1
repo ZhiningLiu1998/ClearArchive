@@ -27,7 +27,7 @@ function Build-BackdropReference {
     $compileLog | Set-Content (Join-Path $OutputDirectory 'compile.log')
     if ($compileExit -ne 0) { throw "Reference-window compilation failed: $compileLog" }
     foreach ($extension in @('deps.json', 'runtimeconfig.json')) {
-        Copy-Item (Join-Path $ApplicationDirectory "LarryZip.$extension") `
+        Copy-Item (Join-Path $ApplicationDirectory "NoZip.$extension") `
             (Join-Path $OutputDirectory "BackdropReference.$extension")
     }
     return Join-Path $OutputDirectory 'BackdropReference.dll'

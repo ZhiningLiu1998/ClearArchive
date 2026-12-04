@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>NoZip</AssemblyName>
+    <RootNamespace>NoZip.App</RootNamespace>
+    <Product>NoZip</Product>
+    <Description>Browse and extract archives.</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/AppIcons/nozip-simple.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/AppIcons/*.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NoZip.Core/NoZip.Core.csproj" />
+  </ItemGroup>
+</Project>

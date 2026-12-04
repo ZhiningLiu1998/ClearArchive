@@ -22,7 +22,7 @@ try {
     Assert-BuildSpace $OutputDirectory
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     Invoke-DotNet -Arguments @(
-        'publish', 'src/LarryZip.App/LarryZip.App.csproj',
+        'publish', 'src/NoZip.App/NoZip.App.csproj',
         '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true',
         '--output', $staging, "-p:Version=$Version",
         '-p:PublishSingleFile=false', '-p:PublishTrimmed=false',
@@ -30,7 +30,7 @@ try {
     ) -LogDirectory $logs -Step 'publish-win-x64'
 
     foreach ($file in @(
-        'LarryZip.exe', 'LarryZip.dll', 'LarryZip.Core.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll',
+        'NoZip.exe', 'NoZip.dll', 'NoZip.Core.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll',
         'Avalonia.Base.dll', 'Avalonia.Controls.dll', 'Avalonia.Win32.dll',
         'SkiaSharp.dll', 'libSkiaSharp.dll', 'HarfBuzzSharp.dll', 'libHarfBuzzSharp.dll',
         'av_libglesv2.dll', 'SharpCompress.dll'
@@ -47,10 +47,10 @@ try {
     Copy-Item (Join-Path $root 'docs/DESIGN.md') $designDirectory
     Copy-Item (Join-Path $root 'licenses') -Destination $staging -Recurse
 
-    $runtimeConfig = Get-Content (Join-Path $staging 'LarryZip.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $runtimeConfig = Get-Content (Join-Path $staging 'NoZip.runtimeconfig.json') -Raw | ConvertFrom-Json
     $runtimeVersion = ($runtimeConfig.runtimeOptions.includedFrameworks |
         Where-Object name -eq 'Microsoft.NETCore.App' | Select-Object -First 1).version
-    $assets = Get-Content (Join-Path $root 'src/LarryZip.App/obj/project.assets.json') -Raw | ConvertFrom-Json
+    $assets = Get-Content (Join-Path $root 'src/NoZip.App/obj/project.assets.json') -Raw | ConvertFrom-Json
     $runtimePack = $null
     foreach ($cache in $assets.packageFolders.PSObject.Properties.Name) {
         $candidate = Join-Path $cache "microsoft.netcore.app.runtime.win-x64/$runtimeVersion"
@@ -70,9 +70,9 @@ try {
         Copy-Item -LiteralPath $file.FullName -Destination $runtimeLicenses
     }
 
-    $applicationVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'LarryZip.dll'))
-    $launcherVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'LarryZip.exe'))
-    $package = Join-Path $OutputDirectory "LarryZip-$Version-win-x64.zip"
+    $applicationVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'NoZip.dll'))
+    $launcherVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'NoZip.exe'))
+    $package = Join-Path $OutputDirectory "NoZip-$Version-win-x64.zip"
     Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $package -CompressionLevel Optimal -Force
     $hash = Get-FileHash $package -Algorithm SHA256
     "$($hash.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($package))" |

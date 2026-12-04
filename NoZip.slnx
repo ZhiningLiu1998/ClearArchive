@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NoZip.Core/NoZip.Core.csproj" />
+    <Project Path="src/NoZip.App/NoZip.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NoZip.Core.Tests/NoZip.Core.Tests.csproj" />
+    <Project Path="tests/NoZip.App.Tests/NoZip.App.Tests.csproj" />
+  </Folder>
+</Solution>
