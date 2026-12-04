@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Updates/ApplyUpdate.ps1" LogicalName="No.AppUpdates.ApplyUpdate.ps1" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="SharpCompress" Version="1.0.0" />
   </ItemGroup>
 </Project>

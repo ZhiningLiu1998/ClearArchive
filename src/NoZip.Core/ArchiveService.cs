@@ -11,7 +11,7 @@ using SharpCompress.Readers;
 
 namespace NoZip.Core;
 
-public sealed class ArchiveService : IArchiveService
+public sealed partial class ArchiveService : IArchiveService
 {
     public Task<ArchiveContents> OpenAsync(
         string path,
@@ -189,29 +189,17 @@ public sealed class ArchiveService : IArchiveService
         try
         {
             source = openStream();
-            var crc = planned.Info.Crc.HasValue ? new CRC32() : null;
-            long written = 0;
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
-                var buffer = new byte[81920];
-                int count;
-                while ((count = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+                await CopyVerifiedEntryAsync(planned.Info, source, output, count =>
                 {
-                    token.ThrowIfCancellationRequested();
-                    await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
-                    crc?.SlurpBlock(buffer, 0, count);
-                    written = checked(written + count);
                     state.BytesWritten = checked(state.BytesWritten + count);
                     state.Report(item.Key);
-                }
+                }, token).ConfigureAwait(false);
                 await output.FlushAsync(token).ConfigureAwait(false);
             }
 
-            if (planned.Info.ExpectedSize is { } expected && written != expected)
-                throw new InvalidDataException($"The extracted size does not match the archive entry: {item.Key}");
-            if (crc is not null && unchecked((uint)crc.Crc32Result) != planned.Info.Crc)
-                throw new InvalidDataException($"The file checksum is incorrect (damaged archive or wrong password): {item.Key}");
             validateEnd?.Invoke();
             source.Dispose();
             source = null;
@@ -253,6 +241,27 @@ public sealed class ArchiveService : IArchiveService
                     File.Delete(temporary);
             }
         }
+    }
+
+    private static async Task CopyVerifiedEntryAsync(
+        EntryInfo info, Stream source, Stream output, Action<int> progress, CancellationToken token)
+    {
+        var crc = info.Crc.HasValue ? new CRC32() : null;
+        long written = 0;
+        var buffer = new byte[81920];
+        int count;
+        while ((count = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+        {
+            token.ThrowIfCancellationRequested();
+            await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+            crc?.SlurpBlock(buffer, 0, count);
+            written = checked(written + count);
+            progress(count);
+        }
+        if (info.ExpectedSize is { } expected && written != expected)
+            throw new InvalidDataException($"The extracted size does not match the archive entry: {info.Item.Key}");
+        if (crc is not null && unchecked((uint)crc.Crc32Result) != info.Crc)
+            throw new InvalidDataException($"The file checksum is incorrect (damaged archive or wrong password): {info.Item.Key}");
     }
 
     private static List<EntryInfo> SelectEntries(IReadOnlyList<EntryInfo> entries, IReadOnlyList<string>? keys)

@@ -216,7 +216,7 @@ function Get-EntryCount {
 function Set-ReviewTheme {
     param([bool] $Dark)
     # Personal desktops keep their current preference. Theme changes are restricted to disposable CI.
-    if ($env:GITHUB_ACTIONS -ne 'true') { return $false }
+    if ($env:NO_TEST_DISPOSABLE_DESKTOP -ne '1') { return $false }
     $path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
     if ($null -eq $script:themeSnapshot) {
         $keyExisted = Test-Path -LiteralPath $path
@@ -317,7 +317,7 @@ function Save-RoundedControls {
     $point.Y = [int]($headerBounds.Y + $headerBounds.Height / 2)
     [ClearWindowGeometryProbe]::Click($point, $false)
 
-    $openBounds = (Get-Control 'OpenButton').Current.BoundingRectangle
+    $openBounds = (Get-ReadyControl 'OpenButton').Current.BoundingRectangle
     [SmokeWindow]::SetCursorPos([int]($openBounds.X + $openBounds.Width / 2),
         [int]($openBounds.Y + $openBounds.Height / 2)) | Out-Null
     Start-Sleep -Milliseconds 800
@@ -537,10 +537,15 @@ function Start-Application {
     })
     # Windows PowerShell needs the handle cached before a redirected process exits.
     $null = $script:application.Handle
-    Wait-For {
-        $script:application.Refresh()
-        $script:application.MainWindowHandle -ne [IntPtr]::Zero
-    } 'application window'
+    $startupTimer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        Wait-For {
+            $script:application.Refresh()
+            $script:application.MainWindowHandle -ne [IntPtr]::Zero
+        } 'application window' -Seconds 120
+    } finally {
+        $report.processes[$report.processes.Count - 1].startupSeconds = $startupTimer.Elapsed.TotalSeconds
+    }
     $script:automation = [Windows.Automation.AutomationElement]::FromHandle($script:application.MainWindowHandle)
     Get-ReadyControl 'OpenButton' | Out-Null
 }
@@ -601,6 +606,7 @@ function Save-AutomationTree {
 . (Join-Path $PSScriptRoot 'Windows-SmokeBackdrop.ps1')
 . (Join-Path $PSScriptRoot 'Windows-BackdropReference.ps1')
 . (Join-Path $PSScriptRoot 'Windows-WindowGeometry.ps1')
+Initialize-NativeAutomation
 $backdropSettingsSnapshot = Backup-BackdropSettings 'NoZip'
 
 try {
@@ -718,6 +724,37 @@ try {
     Save-Window '09-explorer' -WindowHandle ([IntPtr]$script:explorer.HWND)
     Record-Check 'Open folder launched Explorer at the exact extraction directory'
     Close-Explorer
+
+    Invoke-Control 'NewArchiveButton'
+    Get-ReadyControl 'AddFolderButton' | Out-Null
+    Select-NativePath -ButtonId 'AddFolderButton' -Path $fixture -Screenshot '09b-create-folder-dialog'
+    $createdArchive = Join-Path $work 'created through NoZip.zip'
+    Set-Text 'SaveAsBox' $createdArchive
+    Get-ReadyControl 'CreateButton' | Out-Null
+    Save-Window '09c-new-archive'
+    Invoke-Control 'CreateButton'
+    Wait-For { Test-Path -LiteralPath $createdArchive -PathType Leaf } 'new archive to be committed'
+    Get-ReadyControl 'ExtractAllButton' | Out-Null
+    Wait-For { (Get-EntryCount) -gt 0 } 'created archive to open in the same window'
+    $created = [IO.Compression.ZipFile]::OpenRead($createdArchive)
+    try {
+        $regularFiles = @($created.Entries | Where-Object { $_.Name.Length -gt 0 })
+        if ($regularFiles.Count -ne $expectedFiles.Count) { throw 'The created ZIP has an unexpected file count.' }
+        foreach ($entry in $expectedFiles.GetEnumerator()) {
+            $member = $created.GetEntry("fixture/$($entry.Key)")
+            if (!$member) { throw "The created ZIP is missing $($entry.Key)." }
+            $reader = [IO.StreamReader]::new($member.Open(), $utf8)
+            try {
+                if ($reader.ReadToEnd() -cne $entry.Value) { throw "The created ZIP changed $($entry.Key)." }
+            } finally { $reader.Dispose() }
+        }
+    } finally { $created.Dispose() }
+    Save-Window '09d-created-archive'
+    Record-Check 'New archive selected a folder through the native picker and created a ZIP with the exact names and bytes'
+    Invoke-Control 'TestButton'
+    Wait-For { (Get-Text 'StatusText') -eq "No errors in $($expectedFiles.Count) files." } 'archive integrity test to complete'
+    Save-Window '09e-tested-archive'
+    Record-Check 'Test archive read and verified every file of the created ZIP through the packaged UI'
 
     [SmokeWindow]::SetWindowPos($script:application.MainWindowHandle, [IntPtr]::Zero, 60, 60, 880, 620, 0) | Out-Null
     Save-Window '10-small-window'

@@ -11,6 +11,17 @@ public interface IArchiveService
         ExtractionRequest request,
         IProgress<ExtractionProgress>? progress = null,
         CancellationToken cancellationToken = default);
+
+    Task<CreationResult> CreateAsync(
+        CreationRequest request,
+        IProgress<ArchiveProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+
+    Task<VerificationResult> VerifyAsync(
+        string path,
+        string? password = null,
+        IProgress<ArchiveProgress>? progress = null,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record ArchiveItem(
@@ -55,3 +66,20 @@ public sealed record ExtractionResult(int ExtractedFiles, int SkippedFiles, stri
     /// <summary>Selected archive links omitted from extraction and progress file totals.</summary>
     public int SkippedLinks { get; init; }
 }
+
+public enum ArchiveFormat { Zip, TarGZip }
+public enum ArchiveCompression { Store, Fastest, Balanced, Smallest }
+
+/// <param name="Overwrite">Replace an existing archive only after creation completes successfully.</param>
+public sealed record CreationRequest(
+    IReadOnlyList<string> Sources,
+    string Destination,
+    ArchiveFormat Format = ArchiveFormat.Zip,
+    ArchiveCompression Compression = ArchiveCompression.Balanced,
+    bool Overwrite = false);
+
+public sealed record ArchiveProgress(
+    string Entry, long BytesProcessed, long TotalBytes, int FilesCompleted, int TotalFiles);
+
+public sealed record CreationResult(string Path, int Files, long SourceBytes);
+public sealed record VerificationResult(string Path, int VerifiedFiles, int SkippedLinks);

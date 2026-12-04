@@ -85,18 +85,17 @@ public sealed class AppIconTests
         {
             ShowIconChoices(window);
             Click(window, "IconPixelChoice");
-            // The headless platform reports no blur level, so the frost counts as unsupported and its switch is
-            // hidden here; the choice is set the way the switch sets it.
+            // The headless compositor cannot enable blur; change the preference through its public API.
             window.Backdrop.Preferred = false;
             Dispatcher.UIThread.RunJobs();
 
             var file = new AppSettingsFile(folder.Path);
-            Assert.False(new BackdropSettingsFile(file).Load());
+            Assert.Equal(0, new BackdropSettingsFile(file).LoadIntensity());
             Assert.Equal(AppIconStyle.Pixel, new AppIconSettingsFile(file).Load());
 
             Click(window, "IconDotChoice");
             Dispatcher.UIThread.RunJobs();
-            Assert.False(new BackdropSettingsFile(file).Load());
+            Assert.Equal(0, new BackdropSettingsFile(file).LoadIntensity());
             Assert.Equal(AppIconStyle.Dot, new AppIconSettingsFile(file).Load());
         }
         finally

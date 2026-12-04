@@ -13,8 +13,8 @@ function Invoke-ArchiveBackdropComparison {
     }
     $backdropEvidence = Join-Path $EvidenceDirectory "backdrop-$ArchiveBackdropLabel"
     Invoke-BackdropComparison -ApplicationProcess $script:application -EvidenceDirectory $backdropEvidence `
-        -SetPreference { param($enabled) Set-BackdropToggle $script:automation $enabled } `
-        -ReadPreference { Get-BackdropToggleState $script:automation } `
+        -SetPreference { param($enabled) Set-BackdropEnabledPreference $script:automation $enabled } `
+        -ReadPreference { Get-BackdropEnabledPreference $script:automation } `
         -CanEnable { Test-BackdropAvailable $script:automation } `
         -CaptureWindow { param($name) Save-Window "$ArchiveBackdropLabel-$name" }
     $observed = Get-Content (Join-Path $backdropEvidence 'backdrop.json') -Raw | ConvertFrom-Json
@@ -23,7 +23,7 @@ function Invoke-ArchiveBackdropComparison {
         throw 'Neither a native backdrop nor a verified opaque fallback was observed.'
     }
     if ($observed.status -eq 'unsupported') {
-        Assert-BackdropSwitchAbsent $script:automation
+        Assert-BackdropStrengthUnavailable $script:automation
         if ($ArchiveBackdropLabel -eq 'light') {
             $captionId = [Windows.Automation.PropertyCondition]::new(
                 [Windows.Automation.AutomationElement]::AutomationIdProperty, 'WindowCloseButton')
@@ -71,14 +71,14 @@ function Invoke-ArchiveBackdropPersistence {
     Start-Application 'glass-preference' $archive
     $available = Test-BackdropAvailable $script:automation
     if ($available) {
-        Set-BackdropToggle $script:automation $false
+        Set-BackdropEnabledPreference $script:automation $false
         Close-Application
         Start-Application 'glass-saved-off' $archive
-        if (Get-BackdropToggleState $script:automation) { throw 'The saved off preference was lost at startup.' }
-        Set-BackdropToggle $script:automation $true
+        if (Get-BackdropEnabledPreference $script:automation) { throw 'The saved off preference was lost at startup.' }
+        Set-BackdropEnabledPreference $script:automation $true
         Close-Application
         Start-Application 'glass-saved-on' $archive
-        if (-not (Get-BackdropToggleState $script:automation)) { throw 'The saved on preference was lost at startup.' }
+        if (-not (Get-BackdropEnabledPreference $script:automation)) { throw 'The saved on preference was lost at startup.' }
         $report.backdropSystemPolicy = Test-BackdropTransparencyPreference -ApplicationProcess $script:application `
             -AutomationRoot $script:automation -CaptureWindow { param($name) Save-Window $name }
     } else {
@@ -108,7 +108,7 @@ function Invoke-ArchiveBackdropPersistence {
         $resizeSamples = @()
         $resizeModes = if ($available) { @($false, $true) } else { @($false) }
         foreach ($enabled in $resizeModes) {
-            if ($available) { Set-BackdropToggle $script:automation $enabled }
+            if ($available) { Set-BackdropEnabledPreference $script:automation $enabled }
             $script:application.Refresh()
             $cpuBefore = $script:application.TotalProcessorTime.TotalMilliseconds
             $resizeTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -169,7 +169,7 @@ function Invoke-ArchiveBackdropScrolling {
         [ClearBackdropFixture]::StartBehind($script:application.MainWindowHandle)
         $scrollModes = if ($BackdropAvailable) { @($false, $true, $true, $false) } else { @($false) }
         foreach ($enabled in $scrollModes) {
-            if ($BackdropAvailable) { Set-BackdropToggle $script:automation $enabled }
+            if ($BackdropAvailable) { Set-BackdropEnabledPreference $script:automation $enabled }
             [ClearBackdropFixture]::ScrollWheel($script:application.MainWindowHandle, $pointerX, $pointerY, 120000)
             Start-Sleep -Milliseconds 300
             $firstBefore = Get-FirstVisibleArchiveEntry

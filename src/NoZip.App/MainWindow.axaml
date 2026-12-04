@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:NoZip.App"
         xmlns:c="using:NoZip.App.Controls"
+        xmlns:a="using:No.Appearance"
         x:Class="NoZip.App.MainWindow"
         Title="NoZip"
         Classes="brandRow"
@@ -165,6 +166,38 @@
     <Style Selector=":is(Window).glass Border.chrome">
       <Setter Property="Background" Value="{DynamicResource GlassBaseBrush}" />
     </Style>
+    <!-- Liquid glass: the toolbar and the footer float as rounded panes over the list's solid ground (LiquidField),
+         which also takes the brand row; only the panes show the glass, with a light edge while it shows. -->
+    <Style Selector=":is(Window).liquid Border.chrome">
+      <Setter Property="Margin" Value="8,0,8,8" />
+      <!-- 8 from the window, the 1 px edge, then 7: the content keeps the 16 px window edge, under the brand icon. -->
+      <Setter Property="Padding" Value="7,6" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector=":is(Window).liquid Border.footer">
+      <Setter Property="Margin" Value="8" />
+      <Setter Property="Padding" Value="7,10" />
+    </Style>
+    <!-- Small windows keep the 12 px edge inside the same panes, 8, the edge and 3, as NoPlayer's narrow control bar,
+         and give the list the height a tighter inset saves. -->
+    <Style Selector=":is(Window).liquid Grid.compact Border.chrome">
+      <Setter Property="Padding" Value="3,4" />
+    </Style>
+    <Style Selector=":is(Window).liquid.glass Border.chrome">
+      <Setter Property="BorderBrush" Value="{DynamicResource GlassRimBrush}" />
+    </Style>
+    <Style Selector=":is(Window).liquid Border.brand">
+      <Setter Property="Background" Value="{DynamicResource SurfaceListBrush}" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector=":is(Window).liquid Grid.compact Border.brand">
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
     <Style Selector="Grid#ContentArea">
       <Setter Property="Background" Value="{DynamicResource SurfaceListBrush}" />
     </Style>
@@ -253,18 +286,28 @@
       <Setter Property="IsVisible" Value="False" />
     </Style>
 
-    <Style Selector="ListBox#EntryList">
+    <Style Selector="ListBox#EntryList, ListBox#SourceList">
       <Setter Property="Padding" Value="0,4" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Grid.compact ListBox#EntryList ListBoxItem">
+    <Style Selector="Grid.compact ListBox#EntryList ListBoxItem, Grid.compact ListBox#SourceList ListBoxItem">
       <Setter Property="Margin" Value="6,1" />
       <Setter Property="Padding" Value="6,0" />
     </Style>
     <Style Selector="ListBox#EntryList ListBoxItem" x:DataType="app:EntryRow">
       <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
       <Setter Property="FocusAdorner" Value="{StaticResource ItemFocusRing}" />
+    </Style>
+    <Style Selector="ListBox#SourceList ListBoxItem" x:DataType="app:SourceRow">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+      <Setter Property="FocusAdorner" Value="{StaticResource ItemFocusRing}" />
+    </Style>
+    <!-- The new archive's column labels: the header cells' type, without sorting. -->
+    <Style Selector="TextBlock.headerLabel">
+      <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.name">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -323,7 +366,7 @@
       <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
     </Style>
 
-    <Style Selector="Border#PasswordPanel">
+    <Style Selector="Border#PasswordPanel, Border#ReplacePanel">
       <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -338,38 +381,102 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Destination: the full path is edited in place; at rest it shows a compact path. -->
-    <Style Selector="TextBox#DestinationBox:not(:focus) /template/ TextPresenter#PART_TextPresenter">
+    <!-- Destination and Save as: the full path is edited in place; at rest it shows a compact path. -->
+    <Style Selector="TextBox.path:not(:focus) /template/ TextPresenter#PART_TextPresenter">
       <Setter Property="Opacity" Value="0" />
     </Style>
-    <Style Selector="TextBlock#DestinationDisplay">
+    <Style Selector="TextBlock.pathDisplay">
       <Setter Property="Margin" Value="11,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="PathSegmentEllipsis" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <!-- The compact path and the label dim with the disabled field. -->
-    <Style Selector="TextBlock#DestinationDisplay.disabled, Label.disabled">
+    <Style Selector="TextBlock.pathDisplay.disabled, Label.disabled">
       <Setter Property="Opacity" Value="0.4" />
     </Style>
 
-    <!-- Footer grid: destination row, then status and actions; narrow windows add a third row. -->
-    <Style Selector="CheckBox#OverwriteCheckBox">
+    <!-- Footer grid: the output row, a new archive's Advanced row, then status and actions; narrow windows add a
+         last row. -->
+    <Style Selector=":is(Control).footerOption">
       <Setter Property="Grid.Row" Value="0" />
       <Setter Property="Grid.Column" Value="3" />
       <Setter Property="Margin" Value="16,0,0,0" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
     <Style Selector="Grid#ActivityArea">
-      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Row" Value="2" />
       <Setter Property="Grid.Column" Value="0" />
       <Setter Property="Grid.ColumnSpan" Value="3" />
       <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
-    <Style Selector="StackPanel#ActionButtons">
-      <Setter Property="Grid.Row" Value="1" />
+    <Style Selector="StackPanel.footerActions">
+      <Setter Property="Grid.Row" Value="2" />
       <Setter Property="Grid.Column" Value="3" />
       <Setter Property="Margin" Value="16,8,0,0" />
+    </Style>
+    <Style Selector="StackPanel#AdvancedOptions">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="Label#FormatLabel">
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Label#CompressionLabel">
+      <Setter Property="Margin" Value="16,0,8,0" />
+    </Style>
+
+    <!-- Advanced: a quiet text button with a chevron that points down while its row is shown. -->
+    <Style Selector="ToggleButton.disclosure">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="8,0,4,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryBrush}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FillPressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:disabled">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryBrush}" />
+    </Style>
+    <Style Selector="c|Icon.disclosure">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="DesignSize" Value="16" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Data" Value="{StaticResource DisclosureClosedGlyph}" />
+    </Style>
+    <Style Selector="ToggleButton.disclosure:checked c|Icon.disclosure">
+      <Setter Property="Data" Value="{StaticResource DisclosureOpenGlyph}" />
+    </Style>
+    <!-- Format and Compression: a push button with the current choice; its menu checks it. -->
+    <Style Selector="c|Icon.choiceChevron">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="DesignSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Data" Value="{StaticResource IconChevronDown}" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.choice">
+      <Setter Property="Padding" Value="12,0,10,0" />
     </Style>
 
     <Style Selector="Button.crumb TextBlock.label">
@@ -406,16 +513,17 @@
       </Setter>
     </Style>
 
-    <!-- Narrow windows stack the overwrite option beside the actions. -->
-    <Style Selector="Grid.compact CheckBox#OverwriteCheckBox">
-      <Setter Property="Grid.Row" Value="2" />
+    <!-- Narrow windows stack the option beside the actions, show only the icons of the toolbar's create buttons and
+         leave Test to Ctrl+T and the list menu. -->
+    <Style Selector="Grid.compact :is(Control).footerOption">
+      <Setter Property="Grid.Row" Value="3" />
       <Setter Property="Grid.Column" Value="0" />
       <Setter Property="Grid.ColumnSpan" Value="4" />
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
-    <Style Selector="Grid.compact StackPanel#ActionButtons">
-      <Setter Property="Grid.Row" Value="2" />
+    <Style Selector="Grid.compact StackPanel.footerActions">
+      <Setter Property="Grid.Row" Value="3" />
       <Setter Property="Grid.Column" Value="0" />
       <Setter Property="Grid.ColumnSpan" Value="4" />
       <Setter Property="Margin" Value="0,8,0,0" />
@@ -424,9 +532,44 @@
       <Setter Property="Grid.ColumnSpan" Value="4" />
       <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
+    <Style Selector="Grid.compact Button.push.collapsible">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="5,0" />
+    </Style>
+    <Style Selector="Grid.compact Button.collapsible AccessText.label">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.compact Button#TestButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- A new archive's Format and Compression join the row of Advanced and Create instead of taking one of their own,
+         so the list keeps its rows; they sit just before Create (80 px, 8 apart) and their names and tooltips carry
+         the labels, which fold away below. -->
+    <Style Selector="Grid.compact StackPanel#AdvancedOptions">
+      <Setter Property="Grid.Row" Value="3" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,8,88,0" />
+    </Style>
+    <!-- The labels fold to no width without being hidden, so their access keys, Alt+R and Alt+M, still reach the
+         buttons; like the buttons they answer only while Advanced is open, and a disabled button takes no focus. -->
+    <Style Selector="Grid.compact StackPanel#AdvancedOptions > Label">
+      <Setter Property="Width" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Grid.compact Button#FormatButton">
+      <Setter Property="ToolTip.Tip" Value="Format" />
+    </Style>
+    <Style Selector="Grid.compact Button#CompressionButton">
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="ToolTip.Tip" Value="Compression" />
+    </Style>
   </Window.Styles>
 
   <Grid Name="Root" RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <!-- Liquid glass only: the solid ground under everything, open where the toolbar and the footer float. -->
+    <a:GlassField Name="LiquidField" Grid.RowSpan="5" Fill="{DynamicResource SurfaceListBrush}" />
     <!-- The brand on a line of its own under the title bar, on the toolbar's chrome; it moves the window. -->
     <Border Name="BrandRow" Classes="chrome brand" PointerPressed="OnBrandPointerPressed">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -437,15 +580,45 @@
 
     <Border Grid.Row="1" Classes="chrome">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-        <Button Name="OpenButton" Classes="push"
-                AutomationProperties.AutomationId="OpenButton"
-                AutomationProperties.Name="Open archive"
-                ToolTip.Tip="Open an archive (Ctrl+O)">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <c:Icon Data="{StaticResource IconFolder}" />
-            <AccessText Text="_Open…" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
+        <!-- Open, then New archive; a new archive shows Add files and Add folder in its place. -->
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Name="OpenButton" Classes="push"
+                  AutomationProperties.AutomationId="OpenButton"
+                  AutomationProperties.Name="Open archive"
+                  ToolTip.Tip="Open an archive (Ctrl+O)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource IconFolder}" />
+              <AccessText Text="_Open…" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="NewArchiveButton" Classes="push collapsible"
+                  AutomationProperties.AutomationId="NewArchiveButton"
+                  AutomationProperties.Name="New archive"
+                  ToolTip.Tip="Make an archive from files and folders (Ctrl+N)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource IconArchiveAdd}" />
+              <AccessText Classes="label" Text="_New archive…" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="AddFilesButton" Classes="push collapsible" IsVisible="False"
+                  AutomationProperties.AutomationId="AddFilesButton"
+                  AutomationProperties.Name="Add files"
+                  ToolTip.Tip="Add files">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource IconFileAdd}" />
+              <AccessText Classes="label" Text="Add _files…" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="AddFolderButton" Classes="push collapsible" IsVisible="False"
+                  AutomationProperties.AutomationId="AddFolderButton"
+                  AutomationProperties.Name="Add folder"
+                  ToolTip.Tip="Add a folder">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource IconFolderAdd}" />
+              <AccessText Classes="label" Text="Add fol_der…" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
         <Button Name="UpButton" Grid.Column="1" Classes="icon" Margin="12,0,0,0" IsEnabled="False"
                 AutomationProperties.AutomationId="UpButton"
                 AutomationProperties.Name="Up one folder"
@@ -474,6 +647,19 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
+        <!-- A new archive in place of the breadcrumbs, at the first crumb's position. -->
+        <StackPanel Name="DraftTitle" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,12,0"
+                    IsVisible="False">
+          <c:Icon Data="{StaticResource IconArchiveSmall}" Width="16" Height="16" DesignSize="16" Margin="0,0,6,0"
+                  VerticalAlignment="Center" />
+          <TextBlock Text="New archive" VerticalAlignment="Center" />
+          <Button Name="CloseDraftButton" Classes="icon small" Margin="4,0,0,0"
+                  AutomationProperties.AutomationId="CloseDraftButton"
+                  AutomationProperties.Name="Close new archive"
+                  ToolTip.Tip="Close (Esc)">
+            <c:Icon Data="{StaticResource IconClose}" />
+          </Button>
+        </StackPanel>
         <TextBox Name="SearchBox" Grid.Column="3" Classes="field clearButton" Watermark="Search" IsEnabled="False"
                  AutomationProperties.AutomationId="SearchBox"
                  AutomationProperties.Name="Search archive"
@@ -486,16 +672,50 @@
         <Button Name="SettingsButton" Grid.Column="4" Classes="icon" Margin="8,0,0,0"
                 AutomationProperties.AutomationId="SettingsButton"
                 AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
-          <c:Icon Data="{StaticResource IconSettings}" />
+          <Panel>
+            <c:Icon Data="{StaticResource IconSettings}" />
+            <Ellipse Name="SettingsBadge" Classes="badge" HorizontalAlignment="Right" VerticalAlignment="Top"
+                     Margin="0,-1,-1,0" IsVisible="False" />
+          </Panel>
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="settings" ShowMode="Transient">
               <StackPanel Name="SettingsPanel" Width="260" Spacing="12">
+                <!-- Glass: the style, then its strength; 0 is off. -->
                 <StackPanel Name="FrostedGlassGroup">
-                  <ToggleButton Name="FrostedGlassButton" Classes="row" Theme="{StaticResource NoSwitchRow}"
-                                Content="Frosted glass" AutomationProperties.AutomationId="FrostedGlassButton" />
+                  <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Glass" />
+                    <Border Grid.Column="1" Classes="segments" AutomationProperties.Name="Glass">
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Name="GlassFrostedChoice" Theme="{StaticResource NoSegment}" GroupName="GlassStyle"
+                                     Content="Frosted" AutomationProperties.AutomationId="GlassFrostedChoice" />
+                        <RadioButton Name="GlassLiquidChoice" Theme="{StaticResource NoSegment}" GroupName="GlassStyle"
+                                     Content="Liquid" AutomationProperties.AutomationId="GlassLiquidChoice" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                  <Grid Name="GlassStrengthRow" Classes="settingRow" ColumnDefinitions="*,Auto,Auto"
+                        IsEnabled="{Binding #GlassStrengthSlider.IsEnabled}">
+                    <TextBlock Text="Strength" />
+                    <Slider Name="GlassStrengthSlider" Grid.Column="1" Classes="setting" Minimum="0" Maximum="100"
+                            SmallChange="5" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                            AutomationProperties.AutomationId="GlassStrengthSlider" />
+                    <TextBlock Name="GlassStrengthReading" Grid.Column="2" Classes="reading" />
+                  </Grid>
                   <TextBlock Name="FrostedGlassReason" Classes="settingNote" />
+                  <TextBlock Name="GlassSaveError" Classes="settingNote critical" IsVisible="False"
+                             Text="Couldn't save the glass setting" />
                 </StackPanel>
                 <StackPanel>
+                  <!-- Updates opens its own window; the row shows the state and a dot while an update waits. -->
+                  <Button Name="UpdatesButton" Classes="row" AutomationProperties.AutomationId="UpdatesButton"
+                          AutomationProperties.Name="Updates">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <TextBlock Text="Updates" VerticalAlignment="Center" />
+                      <TextBlock Name="UpdatesStatus" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center"
+                                 FontSize="{StaticResource CaptionFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <Ellipse Name="UpdatesBadge" Grid.Column="2" Classes="badge" Margin="6,0,0,0" IsVisible="False" />
+                    </Grid>
+                  </Button>
                   <!-- Advanced is the last row and starts collapsed each time Settings opens. -->
                   <ToggleButton Name="AdvancedButton" Classes="row" Theme="{StaticResource NoDisclosureRow}"
                                 Content="Advanced" AutomationProperties.AutomationId="AdvancedButton"
@@ -583,6 +803,7 @@
           <ContextMenu Name="EntryMenu">
             <MenuItem Name="OpenFolderMenuItem" Header="Open" />
             <MenuItem Name="ExtractSelectedMenuItem" Header="Extract selected" />
+            <MenuItem Name="TestMenuItem" Header="Test archive" InputGesture="Ctrl+T" />
             <Separator />
             <MenuItem Name="SelectAllMenuItem" Header="Select all" InputGesture="Ctrl+A" />
           </ContextMenu>
@@ -595,6 +816,37 @@
               <TextBlock Grid.Column="2" Classes="cell number c-size" Text="{Binding SizeText}" />
               <TextBlock Grid.Column="3" Classes="cell number c-packed" Text="{Binding PackedText}" />
               <TextBlock Grid.Column="4" Classes="cell c-modified" Text="{Binding ModifiedText}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- A new archive: the items to add, which become its top level, in the same rows and columns. -->
+      <Border Name="SourceHeader" IsVisible="False" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1">
+        <Grid Classes="columns" MinHeight="28" ColumnDefinitions="30,*,Auto,Auto">
+          <TextBlock Grid.Column="1" Classes="headerLabel" Text="Name" />
+          <TextBlock Grid.Column="2" Classes="headerLabel number c-size" Text="Size" />
+          <TextBlock Grid.Column="3" Classes="headerLabel c-modified" Text="Modified" />
+        </Grid>
+      </Border>
+      <ListBox Name="SourceList" Grid.Row="1" SelectionMode="Multiple" IsVisible="False"
+               ItemContainerTheme="{StaticResource EntryRowTheme}"
+               AutomationProperties.AutomationId="SourceList"
+               AutomationProperties.Name="Items to add">
+        <ListBox.ContextMenu>
+          <ContextMenu Name="SourceMenu">
+            <MenuItem Name="RemoveSourcesMenuItem" Header="Remove" InputGesture="Delete" />
+            <Separator />
+            <MenuItem Name="SelectAllSourcesMenuItem" Header="Select all" InputGesture="Ctrl+A" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="app:SourceRow">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Path}">
+              <c:Icon Classes="entry" Classes.folder="{Binding IsDirectory}" />
+              <TextBlock Grid.Column="1" Classes="name" Text="{Binding Name}" />
+              <TextBlock Grid.Column="2" Classes="cell number c-size" Text="{Binding SizeText}" />
+              <TextBlock Grid.Column="3" Classes="cell c-modified" Text="{Binding ModifiedText}" />
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
@@ -614,7 +866,7 @@
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
             <c:Icon Data="{StaticResource IconDropIn}" Width="40" Height="40" Margin="0,0,0,6"
                     HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
-            <TextBlock Classes="title" Text="Drop to open" />
+            <TextBlock Name="DropOverlayText" Classes="title" Text="Drop to open" />
           </StackPanel>
         </Panel>
       </Border>
@@ -649,6 +901,29 @@
           </StackPanel>
         </Grid>
       </Border>
+
+      <!-- Replacing an existing file needs this confirmation, unless the Save dialog already asked. -->
+      <Border Name="ReplacePanel" Grid.RowSpan="2" IsVisible="False"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              AutomationProperties.AutomationId="ReplacePanel"
+              AutomationProperties.Name="Replace file">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+          <c:Icon Grid.RowSpan="2" Data="{StaticResource IconInfo}" Margin="0,0,14,0"
+                  VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Name="ReplaceTitle" Grid.Column="1" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,2,0,0" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" Text="Replace it with the new archive?" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,16,0,0" Orientation="Horizontal" Spacing="8"
+                      HorizontalAlignment="Right">
+            <Button Name="ReplaceCancelButton" Classes="push" Content="Cancel"
+                    AutomationProperties.AutomationId="ReplaceCancelButton"
+                    AutomationProperties.Name="Keep the existing file" />
+            <Button Name="ReplaceButton" Classes="primary" Content="Replace"
+                    AutomationProperties.AutomationId="ReplaceButton"
+                    AutomationProperties.Name="Replace the existing file" />
+          </StackPanel>
+        </Grid>
+      </Border>
     </Grid>
 
     <Border Name="StatusBanner" Grid.Row="3" IsVisible="False">
@@ -674,16 +949,18 @@
     </Border>
 
     <Border Name="Footer" Grid.Row="4" Classes="chrome footer" IsVisible="False">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
-        <Label Content="E_xtract to" Target="{Binding #DestinationBox}" VerticalAlignment="Center"
+      <!-- Rows: where the output goes, a new archive's Advanced choices, then the activity and the actions. Narrow
+           windows give the option at the end of the first row and the actions a last row of their own. -->
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+        <Label Name="ExtractToLabel" Content="E_xtract to" Target="{Binding #DestinationBox}" VerticalAlignment="Center"
                Padding="0" Margin="0,0,10,0" Foreground="{DynamicResource ChromeSecondaryBrush}"
                Classes.disabled="{Binding !#DestinationBox.IsEnabled}" />
-        <Panel Grid.Column="1">
-          <TextBox Name="DestinationBox" Classes="field" IsEnabled="False"
+        <Panel Name="DestinationPanel" Grid.Column="1">
+          <TextBox Name="DestinationBox" Classes="field path" IsEnabled="False"
                    ToolTip.Tip="{Binding $self.Text}"
                    AutomationProperties.AutomationId="DestinationBox"
                    AutomationProperties.Name="Destination folder" />
-          <TextBlock Name="DestinationDisplay" Text="{Binding #DestinationBox.Text}" IsHitTestVisible="False"
+          <TextBlock Name="DestinationDisplay" Classes="pathDisplay" Text="{Binding #DestinationBox.Text}" IsHitTestVisible="False"
                      IsVisible="{Binding !#DestinationBox.IsFocused}"
                      Classes.disabled="{Binding !#DestinationBox.IsEnabled}"
                      AutomationProperties.AccessibilityView="Raw" />
@@ -693,11 +970,68 @@
                 AutomationProperties.Name="Browse for destination folder">
           <AccessText Text="_Browse…" />
         </Button>
-        <CheckBox Name="OverwriteCheckBox" IsChecked="False" IsEnabled="False"
+        <CheckBox Name="OverwriteCheckBox" Classes="footerOption" IsChecked="False" IsEnabled="False"
                   AutomationProperties.AutomationId="OverwriteCheckBox"
                   AutomationProperties.Name="Overwrite existing files">
           <AccessText Text="Over_write existing files" />
         </CheckBox>
+
+        <!-- A new archive: the file it is saved as, shown compact at rest like the destination. -->
+        <Label Name="SaveAsLabel" Content="Sa_ve as" Target="{Binding #SaveAsBox}" VerticalAlignment="Center"
+               Padding="0" Margin="0,0,10,0" Foreground="{DynamicResource ChromeSecondaryBrush}" IsVisible="False"
+               Classes.disabled="{Binding !#SaveAsBox.IsEnabled}" />
+        <Panel Name="SaveAsPanel" Grid.Column="1" IsVisible="False">
+          <TextBox Name="SaveAsBox" Classes="field path" IsEnabled="False"
+                   ToolTip.Tip="{Binding $self.Text}"
+                   AutomationProperties.AutomationId="SaveAsBox"
+                   AutomationProperties.Name="Archive file" />
+          <TextBlock Name="SaveAsDisplay" Classes="pathDisplay" Text="{Binding #SaveAsBox.Text}" IsHitTestVisible="False"
+                     IsVisible="{Binding !#SaveAsBox.IsFocused}"
+                     Classes.disabled="{Binding !#SaveAsBox.IsEnabled}"
+                     AutomationProperties.AccessibilityView="Raw" />
+        </Panel>
+        <Button Name="SaveAsBrowseButton" Grid.Column="2" Classes="push" Margin="8,0,0,0" IsEnabled="False" IsVisible="False"
+                AutomationProperties.AutomationId="SaveAsBrowseButton"
+                AutomationProperties.Name="Browse for the archive file">
+          <AccessText Text="_Browse…" />
+        </Button>
+        <ToggleButton Name="AdvancedToggle" Classes="disclosure footerOption" IsEnabled="False" IsVisible="False"
+                      AutomationProperties.AutomationId="AdvancedToggle"
+                      AutomationProperties.Name="Advanced">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <AccessText Text="Adva_nced" VerticalAlignment="Center" />
+            <c:Icon Classes="disclosure" />
+          </StackPanel>
+        </ToggleButton>
+        <StackPanel Name="AdvancedOptions" Orientation="Horizontal" IsVisible="False">
+          <Label Name="FormatLabel" Content="Fo_rmat" Target="{Binding #FormatButton}" VerticalAlignment="Center" Padding="0"
+                 Foreground="{DynamicResource ChromeSecondaryBrush}" Classes.disabled="{Binding !#FormatButton.IsEnabled}" />
+          <Button Name="FormatButton" Classes="push choice" IsEnabled="False"
+                  AutomationProperties.AutomationId="FormatButton"
+                  AutomationProperties.Name="Format">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Name="FormatText" VerticalAlignment="Center" />
+              <c:Icon Classes="choiceChevron" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="TopEdgeAlignedLeft" />
+            </Button.Flyout>
+          </Button>
+          <Label Name="CompressionLabel" Content="Co_mpression" Target="{Binding #CompressionButton}" VerticalAlignment="Center"
+                 Padding="0" Foreground="{DynamicResource ChromeSecondaryBrush}"
+                 Classes.disabled="{Binding !#CompressionButton.IsEnabled}" />
+          <Button Name="CompressionButton" Classes="push choice" IsEnabled="False"
+                  AutomationProperties.AutomationId="CompressionButton"
+                  AutomationProperties.Name="Compression">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Name="CompressionText" VerticalAlignment="Center" />
+              <c:Icon Classes="choiceChevron" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="TopEdgeAlignedLeft" />
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
 
         <Grid Name="ActivityArea" MinHeight="32" ColumnDefinitions="*,Auto,Auto">
           <TextBlock Name="SummaryText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
@@ -712,7 +1046,13 @@
                   AutomationProperties.AutomationId="CancelButton"
                   AutomationProperties.Name="Cancel" />
         </Grid>
-        <StackPanel Name="ActionButtons" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <StackPanel Name="ActionButtons" Classes="footerActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Name="TestButton" Classes="push" IsEnabled="False"
+                  AutomationProperties.AutomationId="TestButton"
+                  AutomationProperties.Name="Test archive"
+                  ToolTip.Tip="Check every file without extracting (Ctrl+T)">
+            <AccessText Text="_Test" />
+          </Button>
           <Button Name="ExtractSelectedButton" Classes="push" IsEnabled="False"
                   AutomationProperties.AutomationId="ExtractSelectedButton"
                   AutomationProperties.Name="Extract selected">
@@ -722,6 +1062,14 @@
                   AutomationProperties.AutomationId="ExtractAllButton"
                   AutomationProperties.Name="Extract all">
             <AccessText Text="Extract _all" />
+          </Button>
+        </StackPanel>
+        <StackPanel Name="DraftActions" Classes="footerActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                    IsVisible="False">
+          <Button Name="CreateButton" Classes="primary" IsEnabled="False"
+                  AutomationProperties.AutomationId="CreateButton"
+                  AutomationProperties.Name="Create archive">
+            <AccessText Text="_Create" />
           </Button>
         </StackPanel>
       </Grid>

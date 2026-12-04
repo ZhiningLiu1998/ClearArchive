@@ -48,7 +48,7 @@ internal static class ExtractionPaths
             try
             {
                 if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException($"Extraction through a symbolic link or reparse point is not allowed: {current}");
+                    throw new IOException($"Choose a regular file or folder instead of a symbolic link or reparse point: {current}");
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }

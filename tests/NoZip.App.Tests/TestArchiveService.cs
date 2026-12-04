@@ -20,6 +20,27 @@ internal sealed class TestArchiveService : IArchiveService
 
     public List<(string Path, string? Password)> OpenCalls { get; } = [];
     public List<ExtractionRequest> ExtractionCalls { get; } = [];
+    public List<CreationRequest> CreationCalls { get; } = [];
+    public List<(string Path, string? Password)> VerificationCalls { get; } = [];
+
+    public Func<CreationRequest, IProgress<ArchiveProgress>?, CancellationToken, Task<CreationResult>> Create { get; set; } =
+        (request, _, _) => Task.FromResult(new CreationResult(request.Destination, request.Sources.Count, 0));
+    public Func<string, string?, IProgress<ArchiveProgress>?, CancellationToken, Task<VerificationResult>> Verify { get; set; } =
+        (path, _, _, _) => Task.FromResult(new VerificationResult(path, 4, 0));
+
+    public Task<CreationResult> CreateAsync(CreationRequest request, IProgress<ArchiveProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        CreationCalls.Add(request);
+        return Create(request, progress, cancellationToken);
+    }
+
+    public Task<VerificationResult> VerifyAsync(string path, string? password = null,
+        IProgress<ArchiveProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        VerificationCalls.Add((path, password));
+        return Verify(path, password, progress, cancellationToken);
+    }
 
     public Task<ArchiveContents> OpenAsync(string path, string? password = null, CancellationToken cancellationToken = default)
     {

@@ -73,6 +73,7 @@ try {
     $applicationVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'NoZip.dll'))
     $launcherVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staging 'NoZip.exe'))
     $package = Join-Path $OutputDirectory "NoZip-$Version-win-x64.zip"
+    & (Join-Path $PSScriptRoot 'Write-UpdateManifest.ps1') -Directory $staging -Application NoZip -Version $Version
     Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $package -CompressionLevel Optimal -Force
     $hash = Get-FileHash $package -Algorithm SHA256
     "$($hash.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($package))" |

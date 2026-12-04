@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using No.Appearance;
+using No.AppUpdates;
 using NoZip.App.Controls;
 using NoZip.Core;
 using IconControl = NoZip.App.Controls.Icon;
@@ -57,22 +58,26 @@ public partial class MainWindow : Window
     private MainWindow(AppSettingsFile settings)
         : this(new ArchiveService(), new BackdropSettingsFile(settings), null, new AppIconSettingsFile(settings))
     {
+        InitializeUpdates(AppUpdateService.CreateDefault("NoZip", () => !IsBusy));
     }
 
-    /// <param name="backdropSettings">Where the frosted-glass choice is kept; null keeps it in memory only.</param>
+    /// <param name="backdropSettings">Where the glass choices are kept; null keeps them in memory only.</param>
     /// <param name="backdropPolicy">The system check for the backdrop; null reads the real system settings.</param>
     /// <param name="iconSettings">Where the icon style is kept; null keeps it in memory only.</param>
+    /// <param name="updates">The update service behind Settings' Updates row; null hides the row.</param>
     public MainWindow(IArchiveService service, IBackdropSettings? backdropSettings = null,
-        IBackdropPolicy? backdropPolicy = null, IAppIconSettings? iconSettings = null)
+        IBackdropPolicy? backdropPolicy = null, IAppIconSettings? iconSettings = null, IAppUpdateService? updates = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _iconSettings = iconSettings;
         InitializeComponent();
         WindowCorners.Attach(this);
         Backdrop = WindowBackdrop.Attach(this, "SurfaceListBrush", backdropSettings, backdropPolicy);
-        Backdrop.BindSwitch(FrostedGlassButton, FrostedGlassReason);
-        // Settings stays at every window size; only the frosted-glass group hides where the frost can never work.
-        FrostedGlassGroup.Bind(IsVisibleProperty, FrostedGlassButton.GetObservable(IsVisibleProperty));
+        Backdrop.BindControls(GlassFrostedChoice, GlassLiquidChoice, GlassStrengthSlider, GlassStrengthReading,
+            FrostedGlassReason, GlassSaveError);
+        // Liquid glass: the toolbar and the footer are the panes; the brand row stays on the solid ground.
+        LiquidField.Panes = Root.Children.OfType<Border>()
+            .Where(border => border.Classes.Contains("chrome") && !border.Classes.Contains("brand")).ToArray();
         _iconChoices = new()
         {
             [AppIconStyle.Simple] = IconSimpleChoice,
@@ -98,12 +103,17 @@ public partial class MainWindow : Window
         {
             settings.Opened += (_, _) =>
             {
-                if (FrostedGlassButton.IsEffectivelyVisible && FrostedGlassButton.IsEffectivelyEnabled)
-                    FrostedGlassButton.Focus();
+                var chosen = GlassLiquidChoice.IsChecked == true ? GlassLiquidChoice : GlassFrostedChoice;
+                if (chosen.IsEffectivelyVisible && chosen.IsEffectivelyEnabled)
+                    chosen.Focus();
+                else if (UpdatesButton.IsEffectivelyVisible)
+                    UpdatesButton.Focus();
                 else
                     AdvancedButton.Focus();
             };
             settings.Closed += (_, _) => AdvancedButton.IsChecked = false;
+            // Updates opens its own window: Settings closes first, then the row's other handlers run.
+            UpdatesButton.Click += (_, _) => settings.Hide();
             // Escape closes Settings from any row and gives focus back to the gear, in every popup host.
             SettingsPanel.KeyDown += (_, e) =>
             {
@@ -160,17 +170,27 @@ public partial class MainWindow : Window
         TitleBarTheme.Apply(this);
         ActualThemeVariantChanged += (_, _) => TitleBarTheme.Apply(this, redraw: true);
 
+        InitializeUpdates(updates);
+        InitializeCreation();
         UpdateSortIcons();
         UpdateCommands();
     }
 
-    /// <summary>The window's frosted-glass backdrop and the user's choice for it.</summary>
+    // Implemented in MainWindow.Updates.cs and MainWindow.Create.cs; a call to one that is missing compiles away.
+    partial void InitializeUpdates(IAppUpdateService? updates);
+
+    partial void InitializeCreation();
+
+    /// <summary>The window's glass backdrop and the user's choices for it.</summary>
     public WindowBackdrop Backdrop { get; }
 
     /// <summary>The icon style the brand row, the window and the taskbar show.</summary>
     public AppIconStyle IconStyle { get; private set; }
 
     private bool IsBusy => _operation is not null;
+
+    /// <summary>A card over the content asks for a password or for replacing a file.</summary>
+    private bool Prompting => PasswordPanel.IsVisible || ReplacePanel.IsVisible;
 
     /// <summary>Opens an archive and shows its root folder. Failures are shown in the window.</summary>
     public Task OpenArchiveAsync(string path) => OpenAsync(path, password: null);
@@ -181,10 +201,20 @@ public partial class MainWindow : Window
         if (e.Handled)
             return;
 
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && !IsBusy)
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && OpenButton.IsEnabled)
         {
             e.Handled = true;
             _ = ShowFailuresAsync(PickArchiveAsync, "Can't show the open dialog");
+        }
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewArchiveButton.IsEnabled && !Drafting)
+        {
+            e.Handled = true;
+            StartDraft(method: NavigationMethod.Tab);
+        }
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.T && TestButton.IsEnabled)
+        {
+            e.Handled = true;
+            _ = TestArchiveAsync();
         }
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && SearchBox.IsEnabled)
         {
@@ -192,16 +222,24 @@ public partial class MainWindow : Window
             SearchBox.Focus();
             SearchBox.SelectAll();
         }
-        else if ((e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.Up) ||
-                 (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Back && e.Source is not TextBox))
+        else if (!Drafting && ((e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.Up) ||
+                 (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Back && e.Source is not TextBox)))
         {
             e.Handled = true;
             GoUp(NavigationMethod.Tab);
         }
-        else if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && PasswordPanel.IsVisible)
+        else if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape)
         {
+            if (ReplacePanel.IsVisible)
+                CancelReplace();
+            else if (PasswordPanel.IsVisible)
+                CancelPassword();
+            // Esc in Save as does not throw the list away.
+            else if (Drafting && !IsBusy && e.Source is not TextBox)
+                CloseDraft(NavigationMethod.Tab);
+            else
+                return;
             e.Handled = true;
-            CancelPassword();
         }
     }
 
@@ -252,10 +290,12 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            EndPasswordRetry();
             SetStatus("");
         }
         catch (Exception ex)
         {
+            EndPasswordRetry();
             SetStatus($"Can't open {name}: {ex.Message}", StatusKind.Error);
         }
         finally
@@ -266,6 +306,7 @@ public partial class MainWindow : Window
 
     private void ShowArchive(ArchiveContents contents, ArchiveNode root, string? password)
     {
+        EndDraft();
         _contents = contents;
         _password = password;
         HidePasswordPrompt();
@@ -287,7 +328,7 @@ public partial class MainWindow : Window
         _outputFolder = null;
         _summary = "";
         HidePasswordPrompt();
-        Title = "NoZip";
+        Title = Drafting ? "New archive - NoZip" : "NoZip";
         SearchBox.Text = string.Empty;
         DestinationBox.Text = string.Empty;
         EntryList.ItemsSource = null;
@@ -557,6 +598,7 @@ public partial class MainWindow : Window
         var selected = EntryList.SelectedItems?.Count ?? 0;
         OpenFolderMenuItem.IsEnabled = selected == 1 && EntryList.SelectedItem is EntryRow { IsDirectory: true };
         ExtractSelectedMenuItem.IsEnabled = ExtractSelectedButton.IsEnabled;
+        TestMenuItem.IsEnabled = TestButton.IsEnabled;
         SelectAllMenuItem.IsEnabled = EntryList.ItemCount > 0;
     }
 
@@ -591,7 +633,7 @@ public partial class MainWindow : Window
         var progress = new Progress<ExtractionProgress>(report =>
         {
             if (_operation?.Token == token && !token.IsCancellationRequested)
-                ShowProgress(report);
+                ShowProgress("Extracting", report.Entry, report.BytesWritten, report.TotalBytes, report.FilesCompleted, report.TotalFiles);
         });
         try
         {
@@ -610,11 +652,13 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            EndPasswordRetry();
             _outputFolder = ExistingFolder(request.Destination);
             SetStatus("Extraction canceled. Files finished before canceling were kept.");
         }
         catch (Exception ex)
         {
+            EndPasswordRetry();
             _outputFolder = ExistingFolder(request.Destination);
             SetStatus($"Extraction failed: {ex.Message}", StatusKind.Error);
         }
@@ -624,22 +668,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowProgress(ExtractionProgress report)
+    /// <summary>Shows a task's progress by bytes, or by files when the size is unknown, and the entry at hand.</summary>
+    private void ShowProgress(string verb, string entry, long bytesDone, long totalBytes, int filesDone, int totalFiles)
     {
-        if (report.TotalBytes > 0)
+        if (totalBytes > 0)
         {
             OperationProgress.IsIndeterminate = false;
-            OperationProgress.Maximum = report.TotalBytes;
-            OperationProgress.Value = Math.Min(report.BytesWritten, report.TotalBytes);
+            OperationProgress.Maximum = totalBytes;
+            OperationProgress.Value = Math.Min(bytesDone, totalBytes);
         }
-        else if (report.TotalFiles > 0)
+        else if (totalFiles > 0)
         {
             OperationProgress.IsIndeterminate = false;
-            OperationProgress.Maximum = report.TotalFiles;
-            OperationProgress.Value = Math.Min(report.FilesCompleted, report.TotalFiles);
+            OperationProgress.Maximum = totalFiles;
+            OperationProgress.Value = Math.Min(filesDone, totalFiles);
         }
-        if (!string.IsNullOrEmpty(report.Entry))
-            SummaryText.Text = $"Extracting {report.Entry}";
+        if (!string.IsNullOrEmpty(entry))
+            SummaryText.Text = $"{verb} {entry}";
     }
 
     /// <summary>A short result: the count and the destination folder name (the full path is in the tooltip).</summary>
@@ -721,12 +766,31 @@ public partial class MainWindow : Window
         HidePasswordPrompt();
         SetStatus("");
         UpdateCommands();
+        if (Drafting)
+        {
+            Title = "New archive - NoZip";
+            FocusSources(NavigationMethod.Tab);
+            return;
+        }
         if (_contents is null)
             Title = "NoZip";
         if (_contents is not null)
             FocusEntries(EntryList.SelectedItem as EntryRow, NavigationMethod.Tab);
         else
             OpenButton.Focus();
+    }
+
+    /// <summary>
+    /// Ends the password card of a retry that was canceled or failed for another reason, so its outcome shows in the
+    /// banner; a wrong password asks again instead.
+    /// </summary>
+    private void EndPasswordRetry()
+    {
+        if (!PasswordPanel.IsVisible)
+            return;
+        HidePasswordPrompt();
+        if (_contents is null)
+            Title = Drafting ? "New archive - NoZip" : "NoZip";
     }
 
     private void HidePasswordPrompt()
@@ -746,12 +810,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Holds back an update's restart while a task runs (MainWindow.Updates.cs).</summary>
+    partial void BlockRestart(bool blocked);
+
     private CancellationToken BeginOperation(string activity)
     {
         // Disabled controls lose focus, so remember it and give it back when the operation ends.
         _focusBeforeOperation = FocusManager?.GetFocusedElement() as Control;
         _focusWasVisible = _focusBeforeOperation?.Classes.Contains(":focus-visible") == true;
         _operation = new CancellationTokenSource();
+        BlockRestart(true);
         _outputFolder = null;
         if (!PasswordPanel.IsVisible)
             SetStatus("");
@@ -769,6 +837,7 @@ public partial class MainWindow : Window
     {
         _operation?.Dispose();
         _operation = null;
+        BlockRestart(false);
         OperationProgress.IsVisible = false;
         CancelButton.IsVisible = false;
         UpdateCommands();
@@ -782,7 +851,9 @@ public partial class MainWindow : Window
             var method = _focusWasVisible ? NavigationMethod.Tab : NavigationMethod.Unspecified;
             if (_focusBeforeOperation is not { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } previous || !previous.Focus(method))
             {
-                if (_contents is not null)
+                if (Drafting)
+                    FocusSources(method);
+                else if (_contents is not null)
                     FocusEntries(EntryList.SelectedItem as EntryRow, method);
                 else
                     OpenButton.Focus(method);
@@ -815,7 +886,7 @@ public partial class MainWindow : Window
             StatusKind.Success => "IconCheckCircle",
             _ => "IconInfo"
         })!;
-        StatusBanner.IsVisible = text.Length > 0 && !PasswordPanel.IsVisible;
+        StatusBanner.IsVisible = text.Length > 0 && !Prompting;
     }
 
     private void DismissStatus()
@@ -823,7 +894,9 @@ public partial class MainWindow : Window
         _outputFolder = null;
         SetStatus("");
         UpdateCommands();
-        if (_contents is not null)
+        if (Drafting)
+            FocusSources(NavigationMethod.Tab);
+        else if (_contents is not null)
             FocusEntries(EntryList.SelectedItem as EntryRow, NavigationMethod.Tab);
     }
 
@@ -831,43 +904,50 @@ public partial class MainWindow : Window
     {
         var busy = IsBusy;
         var open = _contents is not null;
-        var prompting = PasswordPanel.IsVisible;
+        var drafting = Drafting;
+        // A new archive covers an open archive's list and footer; the archive stays loaded underneath.
+        var browsing = open && !drafting;
+        var prompting = Prompting;
         var selected = EntryList.SelectedItems?.Count ?? 0;
         var count = EntryList.ItemCount;
         var query = SearchBox.Text?.Trim() ?? "";
 
-        // With nothing open, Open is the one primary action; otherwise Extract all is.
-        OpenButton.IsEnabled = !busy;
-        OpenButton.Classes.Set("primary", !open && !prompting);
-        OpenButton.Classes.Set("push", open || prompting);
-        SortNameButton.IsEnabled = SortSizeButton.IsEnabled = SortPackedButton.IsEnabled = SortModifiedButton.IsEnabled = open;
-        UpButton.IsEnabled = _folder?.Parent is not null;
-        SearchBox.IsEnabled = open;
-        ListHeader.IsVisible = open;
-        Footer.IsVisible = open || (busy && !prompting);
+        // With nothing open, Open is the one primary action; otherwise Extract all or Create is.
+        OpenButton.IsEnabled = !busy && !ReplacePanel.IsVisible;
+        OpenButton.Classes.Set("primary", !open && !drafting && !prompting);
+        OpenButton.Classes.Set("push", open || drafting || prompting);
+        SortNameButton.IsEnabled = SortSizeButton.IsEnabled = SortPackedButton.IsEnabled = SortModifiedButton.IsEnabled = browsing;
+        UpButton.IsEnabled = browsing && _folder?.Parent is not null;
+        SearchBox.IsEnabled = browsing;
+        ListHeader.IsVisible = browsing;
+        EntryList.IsVisible = !drafting;
+        Footer.IsVisible = browsing || drafting || (busy && !prompting);
         // A pending password retry keeps the destination and options it was started with.
-        DestinationBox.IsEnabled = BrowseButton.IsEnabled = OverwriteCheckBox.IsEnabled = open && !busy && !prompting;
-        ExtractAllButton.IsEnabled = open && !busy && !prompting;
-        ExtractSelectedButton.IsEnabled = open && !busy && !prompting && selected > 0;
+        DestinationBox.IsEnabled = BrowseButton.IsEnabled = OverwriteCheckBox.IsEnabled = browsing && !busy && !prompting;
+        ExtractAllButton.IsEnabled = TestButton.IsEnabled = browsing && !busy && !prompting;
+        ExtractSelectedButton.IsEnabled = browsing && !busy && !prompting && selected > 0;
         PasswordBox.IsEnabled = PasswordSubmitButton.IsEnabled = PasswordCancelButton.IsEnabled = !busy;
         OpenFolderButton.IsVisible = !busy && _outputFolder is not null;
         StatusBanner.IsVisible = !string.IsNullOrEmpty(StatusText.Text) && !prompting;
-        PasswordScrim.IsVisible = prompting && open;
+        PasswordScrim.IsVisible = (PasswordPanel.IsVisible && (open || drafting)) || ReplacePanel.IsVisible;
+        UpdateDraftCommands(busy, prompting);
 
         if (!busy)
         {
             var scope = query.Length > 0 ? Format.Count(count, "result") : _summary;
-            SummaryText.Text = !open ? "" : selected > 0 ? $"{scope}{ColumnGap}{selected:N0} selected" : scope;
+            SummaryText.Text = drafting ? DraftSummary() : !open ? "" : selected > 0 ? $"{scope}{ColumnGap}{selected:N0} selected" : scope;
         }
 
         var empty =
-            prompting || busy || (open && count > 0) ? "" :
+            prompting || busy ? "" :
+            drafting ? (SourceList.ItemCount > 0 ? "" : "Add files or folders, or drop them here") :
+            open && count > 0 ? "" :
             !open ? "Drop an archive to open it" :
             query.Length > 0 ? "No results" :
             "This folder is empty";
         EmptyStateText.Text = empty;
         EmptyStateText.IsVisible = empty.Length > 0;
-        DropZone.IsVisible = !open && !busy && !prompting;
+        DropZone.IsVisible = !busy && !prompting && (drafting ? SourceList.ItemCount == 0 : !open);
     }
 
     private async Task PickArchiveAsync()
@@ -923,19 +1003,44 @@ public partial class MainWindow : Window
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        var accept = !IsBusy && e.DataTransfer.Contains(DataFormat.File);
+        var accept = !IsBusy && !ReplacePanel.IsVisible && e.DataTransfer.Contains(DataFormat.File);
         e.DragEffects = accept ? DragDropEffects.Copy : DragDropEffects.None;
+        if (accept && !DropOverlay.IsVisible)
+            DropOverlayText.Text = DropPrompt(e.DataTransfer);
         DropOverlay.IsVisible = accept;
         e.Handled = true;
     }
 
+    // One file opens, as before; a folder or several items start a new archive, and a new archive adds every drop.
     private async void OnDrop(object? sender, DragEventArgs e)
     {
         DropOverlay.IsVisible = false;
         e.Handled = true;
-        if (IsBusy || e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+        if (IsBusy || ReplacePanel.IsVisible)
             return;
-        await OpenArchiveAsync(path);
+        IStorageItem[] items;
+        try
+        {
+            items = e.DataTransfer.TryGetFiles()?.ToArray() ?? [];
+        }
+        catch (Exception ex)
+        {
+            // Data another app could not hand over is a failed drop, not a failed app.
+            SetStatus($"Can't read the dropped items: {ex.Message}", StatusKind.Error);
+            return;
+        }
+        var paths = items.Select(item => item.TryGetLocalPath()).OfType<string>().ToArray();
+        if (paths.Length == 0)
+            return;
+        if (Drafting || StartsDraft(items))
+        {
+            // Like opening a dropped archive, starting a new one leaves a pending password prompt.
+            if (PasswordPanel.IsVisible)
+                CancelPassword();
+            StartDraft(paths);
+        }
+        else
+            await OpenArchiveAsync(paths[0]);
     }
 
     /// <summary>Shows a failed platform call (file dialog, launcher) instead of ending the app.</summary>
