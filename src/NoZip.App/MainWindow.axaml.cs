@@ -86,8 +86,6 @@ public partial class MainWindow : Window
         };
         foreach (var (style, choice) in _iconChoices)
         {
-            if (choice.Content is Image image)
-                image.Source = IconAssets.GetBitmap(style);
             choice.IsCheckedChanged += (_, _) =>
             {
                 if (choice.IsChecked == true)
@@ -97,6 +95,8 @@ public partial class MainWindow : Window
         IconChoices.KeyDown += OnIconChoicesKeyDown;
         AdvancedButton.IsCheckedChanged += (_, _) => AdvancedRows.IsVisible = AdvancedButton.IsChecked == true;
         ShowIconStyle(_iconSettings?.Load() ?? AppIconStyle.Simple);
+        // A screen with another scaling shows the icons again, from its own frames.
+        ScalingChanged += (_, _) => ShowIconImages();
         // Opening Settings focuses its first row that can take focus. The flyout's own focusing would pass focus
         // on to the window's next control when the popup is hosted inside the window.
         if (SettingsButton.Flyout is { } settings)
@@ -501,11 +501,21 @@ public partial class MainWindow : Window
         ShowIconStyle(style);
     }
 
+    // The brand row and the swatches show each style's frame for their size at the window's scaling, not the largest
+    // frame scaled down.
+    private void ShowIconImages()
+    {
+        BrandIcon.Source = IconAssets.GetBitmap(IconStyle, BrandIcon.Width, RenderScaling);
+        foreach (var (style, choice) in _iconChoices)
+            if (choice.Content is Image image)
+                image.Source = IconAssets.GetBitmap(style, image.Width, RenderScaling);
+    }
+
     private void ShowIconStyle(AppIconStyle style)
     {
         IconStyle = style;
         Icon = IconAssets.GetWindowIcon(style);
-        BrandIcon.Source = IconAssets.GetBitmap(style);
+        ShowIconImages();
         var choice = _iconChoices[style];
         _showingIconStyle = true;
         try

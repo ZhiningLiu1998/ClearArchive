@@ -22,7 +22,7 @@ public partial class MainWindow
         _updatesEntry = new UpdatesEntry(this, updates, "NoZip", UpdatesButton, UpdatesStatus, UpdatesBadge,
             SettingsButton, SettingsBadge)
         {
-            AppIcon = () => IconAssets.GetBitmap(IconStyle),
+            AppIcon = scaling => IconAssets.GetBitmap(IconStyle, UpdatesWindow.AppIconSize, scaling),
             PrepareWindow = window => TitleBarTheme.Apply(window),
             RestartBlockedReason = IsBusy ? RestartBlockedText : null
         };

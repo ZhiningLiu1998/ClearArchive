@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -5,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using No.Appearance;
@@ -17,18 +19,83 @@ public sealed class AppIconTests
 {
     private static readonly AppIconAssets Assets = new("NoZip", "nozip");
 
+    // The brand row (22) and the swatches (32) at 100, 125, 150 and 200 %; past 64 px the 256 frame.
+    private static readonly (double Size, double Scaling, int Pixels)[] Sizes =
+        [(22, 1, 22), (22, 1.25, 28), (22, 1.5, 33), (22, 2, 44), (32, 1, 32), (32, 1.25, 40), (32, 1.5, 48), (32, 2, 64),
+         (22, 3, 256)];
+
     [AvaloniaFact]
-    public void EachIconLoadsForTheWindowAndAtItsLargestFrameForImages()
+    public void EachIconLoadsForTheWindowAndImagesGetTheFrameDrawnForTheirSize()
     {
         var bitmaps = new HashSet<object>();
         foreach (var style in AppIconStyles.All)
         {
             Assert.NotNull(Assets.GetWindowIcon(style));
-            var bitmap = Assets.GetBitmap(style);
-            Assert.Equal(new PixelSize(256, 256), bitmap.PixelSize);
-            Assert.True(bitmaps.Add(bitmap));
-            Assert.Same(bitmap, Assets.GetBitmap(style));
+            foreach (var (size, scaling, pixels) in Sizes)
+            {
+                var bitmap = Assets.GetBitmap(style, size, scaling);
+                Assert.Equal(new PixelSize(pixels, pixels), bitmap.PixelSize);
+                Assert.True(bitmaps.Add(bitmap));
+                Assert.Same(bitmap, Assets.GetBitmap(style, size, scaling));
+            }
         }
+    }
+
+    [AvaloniaFact]
+    public void ASmallFrameKeepsItsPixelsAndTheirAlpha()
+    {
+        using var stream = Avalonia.Platform.AssetLoader.Open(Assets.GetUri(AppIconStyle.Simple));
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        var file = memory.ToArray();
+        // The 22 px frame's entry, then its 32-bit rows, which the file keeps bottom row first.
+        var entry = Enumerable.Range(0, BitConverter.ToUInt16(file, 4)).Select(i => 6 + 16 * i).Single(e => file[e] == 22);
+        var rows = BitConverter.ToInt32(file, entry + 12) + 40;
+        var shown = Pixels(Assets.GetBitmap(AppIconStyle.Simple, 22, 1), 22);
+        for (var y = 0; y < 22; y++)
+            Assert.Equal(file.AsSpan(rows + (21 - y) * 88, 88).ToArray(), shown.AsSpan(y * 88, 88).ToArray());
+        // Clear in the tile's rounded corner, opaque at its centre.
+        Assert.Equal(0, shown[3]);
+        Assert.Equal(255, shown[(11 * 22 + 11) * 4 + 3]);
+    }
+
+    // On a screen with another scaling the brand row and the swatches take the frames drawn for it.
+    [AvaloniaFact]
+    public void TheBrandRowAndTheSwatchesTakeTheFramesForANewScaling()
+    {
+        using var folder = new SettingsFolder();
+        var window = Open(new AppSettingsFile(folder.Path));
+        try
+        {
+            No.Appearance.Tests.ScreenScaling.Set(window, 1.5);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(Assets.GetBitmap(AppIconStyle.Simple, 22, 1.5), Control<Image>(window, "BrandIcon").Source);
+            Assert.Equal(new PixelSize(33, 33), Assets.GetBitmap(AppIconStyle.Simple, 22, 1.5).PixelSize);
+            foreach (var (style, name) in new[] { (AppIconStyle.Simple, "IconSimpleChoice"), (AppIconStyle.Dot, "IconDotChoice"),
+                         (AppIconStyle.Pixel, "IconPixelChoice") })
+                Assert.Same(Assets.GetBitmap(style, 32, 1.5), Assert.IsType<Image>(Control<RadioButton>(window, name).Content).Source);
+            Assert.Equal(new PixelSize(48, 48), Assets.GetBitmap(AppIconStyle.Dot, 32, 1.5).PixelSize);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static byte[] Pixels(Bitmap bitmap, int size)
+    {
+        var pixels = new byte[size * size * 4];
+        var buffer = Marshal.AllocHGlobal(pixels.Length);
+        try
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, size, size), buffer, pixels.Length, size * 4);
+            Marshal.Copy(buffer, pixels, 0, pixels.Length);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+        return pixels;
     }
 
     [AvaloniaFact]
@@ -293,7 +360,7 @@ public sealed class AppIconTests
     {
         Assert.Equal(style, window.IconStyle);
         Assert.Same(Assets.GetWindowIcon(style), window.Icon);
-        Assert.Same(Assets.GetBitmap(style), Control<Image>(window, "BrandIcon").Source);
+        Assert.Same(Assets.GetBitmap(style, 22, window.RenderScaling), Control<Image>(window, "BrandIcon").Source);
         var name = style switch
         {
             AppIconStyle.Dot => "IconDotChoice",
@@ -301,7 +368,8 @@ public sealed class AppIconTests
             _ => "IconSimpleChoice"
         };
         Assert.True(Control<RadioButton>(window, name).IsChecked);
-        Assert.Same(Assets.GetBitmap(style), Assert.IsType<Image>(Control<RadioButton>(window, name).Content).Source);
+        Assert.Same(Assets.GetBitmap(style, 32, window.RenderScaling),
+            Assert.IsType<Image>(Control<RadioButton>(window, name).Content).Source);
     }
 
     private sealed class AvailablePolicy : IBackdropPolicy
